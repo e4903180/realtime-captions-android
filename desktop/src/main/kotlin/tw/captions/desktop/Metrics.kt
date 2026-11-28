@@ -188,7 +188,7 @@ fun editDistance(a: List<String>, b: List<String>): Int {
     return prev[b.size]
 }
 
-data class Segment(val start: Double, val end: Double, val speaker: String, val text: String)
+data class Segment(val start: Double, val end: Double, val speaker: String, val text: String, val kind: String = "", val gap: String = "")
 
 /** One recognized utterance as the caption screen showed it. */
 data class Utterance(
@@ -201,6 +201,8 @@ data class Utterance(
     /** Wall-clock times relative to stream start, as a listener would see them. */
     val firstPartialAt: Double,
     val finalAt: Double,
+    /** Caption line this utterance ended up on (several when the screen joins them), or -1. */
+    val line: Int = -1,
 )
 
 /** Index of the truth segment that overlaps [u] most, or -1. */
