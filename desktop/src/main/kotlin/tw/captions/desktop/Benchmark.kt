@@ -90,6 +90,10 @@ fun main(args: Array<String>) {
         speakerReclusterBenchmark(modelsDir, File(opt("--real") ?: "datasets/prepared"), File(opt("--out") ?: "docs/benchmark-speakers.md"), quick = "--quick" in opts)
         return
     }
+    if ("--interjection-test" in opts) {
+        interjectionTest(modelsDir, File(opt("--real") ?: "datasets/interjections"), File(opt("--out") ?: "docs/benchmark-interjections.md"))
+        return
+    }
     if ("--second-pass-check" in opts) {
         secondPassCheck(modelsDir, File(opt("--real") ?: "datasets/prepared"), File(opt("--out") ?: "build/second-pass-check.md"))
         return
@@ -202,7 +206,7 @@ fun parseTruth(f: File): Truth {
         if (j.isNull("snr_db")) null else j.getInt("snr_db"), j.getDouble("duration"),
         List(segs.length()) {
             val s = segs.getJSONObject(it)
-            Segment(s.getDouble("start"), s.getDouble("end"), s.getString("speaker"), s.getString("text"))
+            Segment(s.getDouble("start"), s.getDouble("end"), s.getString("speaker"), s.getString("text"), s.optString("kind", ""), s.optString("gap", ""))
         },
     )
 }
@@ -364,6 +368,7 @@ fun runFile(
         val lines = (if (recluster != null) assembler.recluster(recluster.first, recluster.second) else assembler.state).lines
         for (k in utterances.indices) utterances[k] = utterances[k].copy(speaker = lines[lineOf[k]].speaker?.index)
     }
+    for (k in utterances.indices) utterances[k] = utterances[k].copy(line = lineOf.getOrElse(k) { -1 })
     // References may be Simplified (AISHELL, AliMeeting); score both sides in Taiwan Traditional.
     val ref = truth.segments.flatMap { scoringTokens(OpenCcTaiwan.toTraditional(it.text)) }
     val hypText = assembler.state.lines.joinToString(" ") { it.text }
