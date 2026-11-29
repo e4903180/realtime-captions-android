@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" width="960" height="600" font-family="Noto Sans TC, WenQuanYi Zen Hei, PingFang TC, Microsoft JhengHei, sans-serif">
+  <rect width="960" height="600" fill="#ffffff"/>
+  <style>
+    .t{font-size:15px;font-weight:700;fill:#1f2933}
+    .s{font-size:12.5px;fill:#3e4c59}
+    .h{font-size:13px;font-weight:700;fill:#52606d}
+  </style>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#7b8794"/></marker></defs>
+
+  <!-- input column -->
+  <rect x="20" y="230" width="170" height="120" rx="10" fill="#e8f1fb" stroke="#2b6cb0" stroke-width="1.5"/>
+  <text x="34" y="256" class="t">收音</text>
+  <text x="34" y="278" class="s">麥克風／電腦播放聲音</text>
+  <text x="34" y="298" class="s">轉成 16 kHz 單聲道</text>
+  <text x="34" y="318" class="s">每 20 毫秒一塊</text>
+  <text x="34" y="338" class="s">緩衝佇列（最多 30 秒）</text>
+
+  <!-- offline lane -->
+  <text x="230" y="40" class="h">離線（sherpa-onnx，在裝置上）</text>
+  <rect x="220" y="52" width="520" height="190" rx="12" fill="#fdf3e7" stroke="#c05621" stroke-width="1.2" stroke-dasharray="5 4"/>
+  <rect x="236" y="72" width="150" height="70" rx="8" fill="#fff" stroke="#c05621"/>
+  <text x="250" y="98" class="t">Silero VAD</text>
+  <text x="250" y="120" class="s">有沒有人在說話</text>
+  <rect x="402" y="72" width="150" height="70" rx="8" fill="#fff" stroke="#c05621"/>
+  <text x="416" y="98" class="t">X-ASR 串流</text>
+  <text x="416" y="120" class="s">每 160 ms 解一次</text>
+  <rect x="568" y="72" width="156" height="70" rx="8" fill="#fff" stroke="#c05621"/>
+  <text x="582" y="98" class="t">斷句</text>
+  <text x="582" y="120" class="s">靜音 0.6 秒＋字不變</text>
+  <rect x="402" y="158" width="150" height="70" rx="8" fill="#fff" stroke="#c05621"/>
+  <text x="416" y="184" class="t">CAM++ 聲紋</text>
+  <text x="416" y="206" class="s">每句一個向量</text>
+  <rect x="568" y="158" width="156" height="70" rx="8" fill="#fff" stroke="#c05621"/>
+  <text x="582" y="184" class="t">即時分群</text>
+  <text x="582" y="206" class="s">餘弦 0.5 → A、B、C</text>
+  <g stroke="#7b8794" stroke-width="1.8" fill="none" marker-end="url(#a)">
+    <line x1="386" y1="107" x2="400" y2="107"/>
+    <line x1="552" y1="107" x2="566" y2="107"/>
+    <line x1="477" y1="142" x2="477" y2="156"/>
+    <line x1="552" y1="193" x2="566" y2="193"/>
+  </g>
+
+  <!-- cloud lane -->
+  <text x="230" y="378" class="h">雲端（Azure ConversationTranscriber）</text>
+  <rect x="220" y="390" width="520" height="110" rx="12" fill="#fdf3e7" stroke="#c05621" stroke-width="1.2" stroke-dasharray="5 4"/>
+  <rect x="236" y="410" width="150" height="70" rx="8" fill="#fff" stroke="#c05621"/>
+  <text x="250" y="436" class="t">推送串流</text>
+  <text x="250" y="458" class="s">每 100 ms 送一次</text>
+  <rect x="402" y="410" width="150" height="70" rx="8" fill="#fff" stroke="#c05621"/>
+  <text x="416" y="436" class="t">網路</text>
+  <text x="416" y="458" class="s">手機 → 東亞資料中心</text>
+  <rect x="568" y="410" width="156" height="70" rx="8" fill="#fff" stroke="#c05621"/>
+  <text x="582" y="436" class="t">Azure 辨識＋分人</text>
+  <text x="582" y="458" class="s">中間結果與定稿</text>
+  <g stroke="#7b8794" stroke-width="1.8" fill="none" marker-end="url(#a)">
+    <line x1="386" y1="445" x2="400" y2="445"/>
+    <line x1="552" y1="445" x2="566" y2="445"/>
+  </g>
+
+  <!-- input to lanes -->
+  <g stroke="#7b8794" stroke-width="1.8" fill="none" marker-end="url(#a)">
+    <path d="M190,270 C210,270 215,107 234,107"/>
+    <path d="M190,310 C210,310 215,445 234,445"/>
+  </g>
+
+  <!-- events to core -->
+  <rect x="770" y="150" width="170" height="300" rx="12" fill="#eef7ee" stroke="#2f855a" stroke-width="1.5"/>
+  <text x="784" y="176" class="t">共用核心</text>
+  <text x="784" y="200" class="s">TranscriptEvent</text>
+  <text x="784" y="218" class="s">（中間／定稿＋說話者</text>
+  <text x="784" y="236" class="s">　＋CaptionTiming）</text>
+  <text x="784" y="266" class="s">① 文字處理：標點、</text>
+  <text x="784" y="284" class="s">　校正字典、OpenCC 台灣用語</text>
+  <text x="784" y="310" class="s">② SpeakerPolicy</text>
+  <text x="784" y="334" class="s">③ 接行（1.5 秒內同一人</text>
+  <text x="784" y="352" class="s">　用空白接在同一行）</text>
+  <text x="784" y="378" class="s">④ 背景過濾、認得的人</text>
+  <text x="784" y="404" class="s">⑤ 逐字稿、延遲紀錄</text>
+  <g stroke="#7b8794" stroke-width="1.8" fill="none" marker-end="url(#a)">
+    <path d="M724,107 C750,107 745,200 768,200"/>
+    <path d="M724,193 C745,193 750,230 768,230"/>
+    <path d="M724,445 C750,445 745,400 768,400"/>
+  </g>
+
+  <!-- output -->
+  <rect x="770" y="490" width="170" height="90" rx="10" fill="#e8f1fb" stroke="#2b6cb0" stroke-width="1.5"/>
+  <text x="784" y="516" class="t">畫面</text>
+  <text x="784" y="538" class="s">黃字＝已確定</text>
+  <text x="784" y="558" class="s">灰字＝可能還會變</text>
+  <g stroke="#7b8794" stroke-width="1.8" fill="none" marker-end="url(#a)">
+    <line x1="855" y1="450" x2="855" y2="488"/>
+  </g>
+  <text x="20" y="560" class="s">雲端失敗或超過費用上限時，同一個收音直接改走離線那條路（ADR-028、030）。</text>
+  <text x="20" y="580" class="s">Azure 有自己的斷句與分人，不經過 VAD、CAM++；文字處理以後的步驟兩條路共用。</text>
+</svg>

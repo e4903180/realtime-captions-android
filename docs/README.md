@@ -2,11 +2,18 @@
 
 | 文件 | 內容 |
 | --- | --- |
+| [report.md](report.md) | **專案報告**：總覽、平台與版本、功能、歷程、限制（可分享的完整版從這裡開始） |
+| [architecture.md](architecture.md) | 整體架構：共用核心、三個平台、離線與雲端辨識流程（附圖） |
+| [latency-analysis.md](latency-analysis.md) | 延遲的架構與分析評價：逐段拆解、實測、改善空間 |
+| [test-results.md](test-results.md) | 測試結果總覽：引擎、說話者、噪音、自訂詞彙、實測 |
+| [user-guide.md](user-guide.md) | 使用說明（含截圖） |
+| install-android／ios／desktop.md | 各平台安裝說明 |
 | [requirements.md](requirements.md) | 產品需求與限制：為誰做、要解決什麼、優先順序 |
 | [decisions.md](decisions.md) | 技術決策紀錄（ADR）：做了什麼選擇、為什麼、放棄了哪些選項 |
 | [devlog/](devlog/) | 開發日誌，依日期記錄做了什麼、遇到的問題和怎麼解決 |
 | [roadmap.md](roadmap.md) | 路線圖：已完成、進行中、之後要做的 |
-| benchmark.md / benchmark-noise.md | 辨識準確度、延遲、說話者分辨、噪音測試的數據（由 `:desktop` 產生） |
+| benchmark*.md、latency.md | 辨識準確度、延遲、說話者分辨、噪音測試的原始數據（由 `:desktop` 產生） |
+| `tools/report/build_report.py` | 把上面四份文件組成可分享的完整版 HTML／PDF |
 
 ## 維護規則
 

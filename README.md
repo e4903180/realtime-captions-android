@@ -15,6 +15,8 @@ Android 和 iPhone 的即時字幕 App：把身邊的人說的話即時變成字
 
 給使用者看的：[使用說明（含截圖）](docs/user-guide.md)、[Android 安裝說明](docs/install-android.md)。
 
+專案介紹：[專案報告](docs/report.md)、[整體架構](docs/architecture.md)、[延遲的架構與分析評價](docs/latency-analysis.md)、[測試結果總覽](docs/test-results.md)。
+
 需求見 [docs/requirements.md](docs/requirements.md)，進度與下一步見 [docs/roadmap.md](docs/roadmap.md)，技術決策見 [docs/decisions.md](docs/decisions.md)。
 
 ## 模組

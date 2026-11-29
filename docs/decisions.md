@@ -309,7 +309,7 @@
 - **狀態：** 部分取代（ADR-039）。分組範圍、凍結舊句子、依第一次顯示的標籤分配字母、短句不給字母都保留；門檻 0.60 不再用在「自動」，指定人數時改用 0.55、人數為上限。
 
 - **日期：** 2026-11-28
-- **背景：** 模擬器驗證（家庭晚餐 3 人，正確 A B C A B C）畫面變成 A B A A B A：第 3 句說完時是 C，約 6 秒後被改成 A；不清除再按開始，上一輪的舊句子會 A→C→A 來回變。原因：
+- **背景：** 模擬器驗證（晚餐對話 3 人，正確 A B C A B C）畫面變成 A B A A B A：第 3 句說完時是 C，約 6 秒後被改成 A；不清除再按開始，上一輪的舊句子會 A→C→A 來回變。原因：
   1. 每句結束都用門檻 0.45（平均連結）重新分組，比即時分群（0.5，比群心）寬鬆；第 4 句（A）加入後，A 群和 C 句的平均相似度超過 0.45，C 被併進 A。
   2. 併錯的群心交回即時分群後，C 的聲音從此消失，第 6 句也被分成 A。
   3. 重新分組不分輪次，停止再開始後舊句子一起被重分；分配字母時用「目前」（已被改過的）標籤投票，又照群大小貪婪分配，大群可以搶走別人的字母，兩個人互換字母。
@@ -324,7 +324,7 @@
   - Android 的音量背景過濾預設關（`PipelineConfig.focusMarginDb` 預設 null），只有使用者選「淡化／隱藏」時才開（對齊 ADR-020、iPhone）。
   - `SpeakerClusterer.replaceProfiles` 改成帶版本號，辨識執行緒不會漏掉一次交回；`VoiceRegistry` 欄位加 `@Volatile`。
 - **API 變化：** `SpeakerRecluster.relabel` 新增 `live`、`frozen` 參數（有預設值）；`CaptionAssembler.recluster` 新增 `openLines`（預設 4），門檻預設改為 `DEFAULT_THRESHOLD`；Swift 呼叫端不受影響。iPhone 的 `reclusterThreshold` 還是 0.45，要另外改。
-- **驗證：** 模擬器 Pixel 8 家庭晚餐：A B C A B C，字母 0 次變更；不清除再跑一次，新的一輪同樣正確、舊句子不動。數字見 docs/benchmark-speakers.md。
+- **驗證：** 模擬器 Pixel 8 晚餐對話：A B C A B C，字母 0 次變更；不清除再跑一次，新的一輪同樣正確、舊句子不動。數字見 docs/benchmark-speakers.md。
 
 
 ## ADR-037 Android 正式版：自己簽章的 APK
