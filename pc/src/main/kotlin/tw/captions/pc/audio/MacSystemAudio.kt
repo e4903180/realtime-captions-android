@@ -68,8 +68,14 @@ class MacSystemAudio(helper: File = findHelper()) : AudioSource {
                 File("pc/build/mac-resources/macos/$HELPER"),
                 File("build/mac-resources/macos/$HELPER"),
             )
-            return candidates.firstOrNull { it.canExecute() }
+            val found = candidates.firstOrNull { it.isFile }
                 ?: throw IllegalStateException("找不到 Mac 聲音擷取元件，請重新安裝即時字幕")
+            if (found.canExecute()) return found
+            // Packaging can drop the executable bit: run a copy from the app's data folder instead.
+            val copy = File(tw.captions.pc.AppDirs.data, HELPER)
+            if (!copy.isFile || copy.length() != found.length()) found.copyTo(copy, overwrite = true)
+            copy.setExecutable(true)
+            return copy
         }
     }
 }
