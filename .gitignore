@@ -16,3 +16,5 @@ testdata/wavs/
 
 # Real-speech corpora (downloaded by testdata/real/download_real.sh, never committed)
 datasets/
+__pycache__/
+*.pyc

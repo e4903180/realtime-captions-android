@@ -188,6 +188,9 @@ struct LatencyView: View {
                     Text((s.maxAtMs >= 0 ? "最慢 \(Self.sec(s.maxSec))（\(Self.clock(s.maxAtMs))）" : "最慢 —") + "，慢 3 秒以上 \(s.slowStretches) 次")
                         .foregroundColor(s.slowStretches > 0 ? .red : .secondary)
                     if let cause = s.cause { Text(cause).font(.footnote).foregroundColor(.secondary) }
+                    if s.phoneOnly {
+                        Text("離線只量得到手機來不及處理的時間，量不到模型本身多慢，不能直接和雲端比。").font(.footnote).foregroundColor(.secondary)
+                    }
                     if !s.networks.isEmpty {
                         Text("網路：" + s.networks.map(Self.networkName).joined(separator: "、")).font(.footnote).foregroundColor(.secondary)
                     }

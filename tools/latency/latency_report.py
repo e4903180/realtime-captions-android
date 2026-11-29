@@ -82,6 +82,12 @@ def parse(text: str) -> list[Session]:
     return [s for s in sessions if s.samples]
 
 
+def counts(s: Sample) -> bool:
+    """Same rule as the app: a finished line after text in progress is the engine waiting for the
+    speaker to stop (and joining phrases), not a late caption; it is reported on its own."""
+    return not s.final or s.first
+
+
 def pct(values: list[float], p: float) -> float | None:
     if not values:
         return None
@@ -116,14 +122,20 @@ def report(sessions: list[Session], tz: timezone, slow: float) -> str:
     for i, s in enumerate(sessions, 1):
         info = s.info
         start = int(info.get("started_ms", s.samples[0].at_ms))
-        firsts = [x.lag for x in s.samples if x.first]
-        allv = [x.lag for x in s.samples]
+        live = [x for x in s.samples if counts(x)]
+        finals = [x.lag for x in s.samples if not counts(x)]
+        firsts = [x.lag for x in live if x.first]
+        allv = [x.lag for x in live] or [0.0]
         lines.append(f"## 第 {i} 次：{clock(start)}，{info.get('engine', '?')}，{s.samples[-1].elapsed / 60:.1f} 分鐘")
         lines.append(f"   裝置 {info.get('device', '?')}（{info.get('os', '?')}），App {info.get('app', '?')}，"
                      f"手機降噪 {info.get('system_noise_suppression', '?')}，看電視 {info.get('tv_mode', '?')}，開始時網路 {info.get('network_at_start', '?')}")
         lines.append(f"   更新 {len(s.samples)} 次、{sum(x.final for x in s.samples)} 句")
         lines.append(f"   開口到出字（每句第一個字）：中位數 {fmt(pct(firsts, .5))}、P90 {fmt(pct(firsts, .9))}、最大 {fmt(max(firsts) if firsts else None)}")
-        lines.append(f"   全部更新：中位數 {fmt(pct(allv, .5))}、P90 {fmt(pct(allv, .9))}、最大 {fmt(max(allv))}")
+        lines.append(f"   進行中的字：中位數 {fmt(pct(allv, .5))}、P90 {fmt(pct(allv, .9))}、最大 {fmt(max(allv))}")
+        if finals:
+            lines.append(f"   定稿（說完後等斷句，不算慢）：中位數 {fmt(pct(finals, .5))}、最大 {fmt(max(finals))}")
+        if all(x.result_end is None for x in s.samples):
+            lines.append("   （離線引擎只量得到手機排隊的時間，量不到模型本身多慢，數字不能直接和雲端比）")
         bl = [x.backlog for x in s.samples]
         el = [x.engine_lag for x in s.samples if x.result_end is not None]
         lines.append(f"   卡在手機（還沒送出/處理）：中位數 {fmt(pct(bl, .5))}、最大 {fmt(max(bl))}")
@@ -133,7 +145,7 @@ def report(sessions: list[Session], tz: timezone, slow: float) -> str:
         for x in s.samples:
             by_net.setdefault(x.network, []).append(x.lag)
         lines.append("   依網路：" + "；".join(f"{k} 中位數 {fmt(pct(v, .5))}／最大 {fmt(max(v))}（{len(v)} 次）" for k, v in by_net.items()))
-        runs = stretches(s.samples, slow)
+        runs = stretches(live, slow)
         lines.append(f"   慢 {slow:g} 秒以上：{len(runs)} 段")
         for r in runs[:20]:
             worst = max(r, key=lambda x: x.lag)

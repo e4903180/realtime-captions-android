@@ -106,6 +106,9 @@ private fun SessionCard(s: LatencySession) {
         val worst = sum.maxAtMs?.let { "最慢 ${sec(sum.maxSec)}（${LatencyStore.clock(it)}）" } ?: "最慢 —"
         Text(worst + "，慢 ${LatencySummary.SLOW_SEC.toInt()} 秒以上 ${sum.slowStretches} 次", color = if (sum.slowStretches > 0) Danger else Sub, fontSize = 15.sp)
         Latency.cause(s)?.let { Text(it, color = Sub, fontSize = 14.sp) }
+        if (s.samples.all { it.resultEndSec == null }) {
+            Text("離線只量得到手機來不及處理的時間，量不到模型本身多慢，不能直接和雲端比。", color = Sub, fontSize = 13.sp)
+        }
         val net = s.samples.map { it.network }.distinct().joinToString("、") { networkName(it) }
         if (net.isNotEmpty()) Text("網路：$net", color = Sub, fontSize = 14.sp)
     }
@@ -133,6 +136,8 @@ private fun share(context: Context, file: File) {
         type = "text/csv"
         putExtra(Intent.EXTRA_SUBJECT, file.nameWithoutExtension)
         putExtra(Intent.EXTRA_STREAM, uri)
+        // The share sheet itself (for its preview) and the receiving app both get read access.
+        clipData = android.content.ClipData.newRawUri("", uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     context.startActivity(Intent.createChooser(send, "分享延遲紀錄"))
