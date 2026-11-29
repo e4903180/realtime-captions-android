@@ -123,6 +123,22 @@ class LatencyTest {
     }
 
     @Test
+    fun aSlowFinishedLineAfterPartialsIsNotCountedAsLate() {
+        // Emulator run: Azure joined two phrases and finished the line 4.6 s after the audio it covers.
+        val r = LatencyRecorder(0, emptyMap())
+        val samples = listOfNotNull(
+            r.record(partial("我們", 9.0, 8.4), 9_000, "wifi"),
+            r.record(final("我們走吧，好啊。", 14.4, 9.76), 14_400, "wifi"),
+        )
+        assertEquals(4.64, samples[1].lagSec, 1e-9)
+        val s = Latency.summarize(samples)
+        assertEquals(0.6, s.maxSec!!, 1e-9)
+        assertEquals(0, s.slowStretches)
+        assertEquals(1, s.lines)
+        assertNull(Latency.cause(LatencySession(emptyMap(), samples)))
+    }
+
+    @Test
     fun slowBecauseThePhoneFellBehind() {
         val r = LatencyRecorder(0, emptyMap())
         val samples = listOfNotNull(r.record(partial("好", 5.0, null, backlog = 4.0), 5_000, "wifi"))

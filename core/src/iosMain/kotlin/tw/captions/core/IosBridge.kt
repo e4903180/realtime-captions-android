@@ -125,6 +125,8 @@ class LatencyOverview(val session: LatencySession) {
     val slowStretches: Int get() = s.slowStretches
     val cause: String? get() = Latency.cause(session)
     val networks: List<String> get() = session.samples.map { it.network }.distinct()
+    /** Offline engines only show the phone's own waiting, not how slow the model is. */
+    val phoneOnly: Boolean get() = session.samples.all { it.resultEndSec == null }
 }
 
 fun latencyOverview(text: String): LatencyOverview = LatencyOverview(Latency.parse(text))

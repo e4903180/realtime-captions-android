@@ -41,6 +41,16 @@ class LatencyReportTest(unittest.TestCase):
         self.assertIn("主要卡在網路/雲端", text)
         self.assertIn("主要卡在手機", text)
 
+    def test_a_slow_final_after_partials_is_not_a_slow_stretch(self):
+        log = """# captions-latency v1
+# engine=azure
+1,9.000,P,1,9.000,8.400,0.000,0.600,2,wifi
+2,14.400,F,0,14.400,9.760,0.000,4.640,8,wifi
+"""
+        text = lr.report(lr.parse(log), timezone.utc, 3.0)
+        self.assertIn("慢 3 秒以上：0 段", text)
+        self.assertIn("定稿（說完後等斷句，不算慢）：中位數 4.64s", text)
+
     def test_percentile(self):
         self.assertEqual(2, lr.pct([3, 1, 2], 0.5))
         self.assertIsNone(lr.pct([], 0.5))

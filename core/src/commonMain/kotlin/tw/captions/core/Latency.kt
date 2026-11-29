@@ -194,13 +194,21 @@ object Latency {
         return LatencySession(info, samples)
     }
 
+    /**
+     * Whether a sample counts as "how late the text showed up". A finished line that followed text
+     * in progress does not: its delay is mostly the engine waiting for the speaker to stop (Azure
+     * also joins phrases into one line), not the network or the phone. Its row is still in the file.
+     */
+    fun counts(s: LatencySample): Boolean = !s.final || s.first
+
     fun summarize(samples: List<LatencySample>): LatencySummary {
-        val firsts = samples.filter { it.first }.map { it.lagSec }.sorted()
-        val all = samples.map { it.lagSec }.sorted()
-        val worst = samples.maxByOrNull { it.lagSec }
+        val live = samples.filter(::counts)
+        val firsts = live.filter { it.first }.map { it.lagSec }.sorted()
+        val all = live.map { it.lagSec }.sorted()
+        val worst = live.maxByOrNull { it.lagSec }
         var stretches = 0
         var inSlow = false
-        for (s in samples) {
+        for (s in live) {
             val slow = s.lagSec >= LatencySummary.SLOW_SEC
             if (slow && !inSlow) stretches++
             inSlow = slow
@@ -213,7 +221,7 @@ object Latency {
             medianSec = percentile(all, 0.5),
             maxSec = worst?.lagSec,
             maxAtMs = worst?.atMs,
-            slowUpdates = samples.count { it.lagSec >= LatencySummary.SLOW_SEC },
+            slowUpdates = live.count { it.lagSec >= LatencySummary.SLOW_SEC },
             slowStretches = stretches,
             maxBacklogSec = worst?.backlogSec,
         )
@@ -232,7 +240,7 @@ object Latency {
      * still waiting on the phone, or null when nothing was slow.
      */
     fun cause(session: LatencySession): String? {
-        val slow = session.samples.filter { it.lagSec >= LatencySummary.SLOW_SEC }
+        val slow = session.samples.filter { counts(it) && it.lagSec >= LatencySummary.SLOW_SEC }
         if (slow.isEmpty()) return null
         val backlog = slow.sumOf { it.backlogSec }
         val total = slow.sumOf { it.lagSec }
