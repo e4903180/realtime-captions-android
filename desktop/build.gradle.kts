@@ -25,7 +25,7 @@ val downloadSherpaJar by tasks.registering(DownloadFile::class) {
 }
 
 // Native libraries for the machine running the benchmark (Windows x64 or Linux x64).
-val nativeArtifact = if (OperatingSystem.current().isWindows) Sherpa.nativeWinX64 else Sherpa.nativeLinuxX64
+val nativeArtifact = Sherpa.nativeForHost()
 val downloadSherpaNative by tasks.registering(DownloadFile::class) {
     url.set(nativeArtifact.url)
     sha256.set(nativeArtifact.sha256)

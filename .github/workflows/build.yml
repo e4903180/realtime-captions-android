@@ -29,7 +29,7 @@ jobs:
           key: sherpa-downloads-${{ hashFiles('buildSrc/src/**', 'buildSrc/build.gradle.kts') }}
       - name: Test core and desktop, build debug APK
         timeout-minutes: 30
-        run: ./gradlew :core:test :desktop:test :app:assembleDebug
+        run: ./gradlew :core:test :desktop:test :pc:test :app:assembleDebug
       # Report only (abortOnError = false in app/build.gradle.kts).
       - name: Android lint (report only)
         timeout-minutes: 15
