@@ -34,6 +34,8 @@ import kotlin.math.sqrt
  */
 object SelfTest {
     suspend fun run(args: List<String>) {
+        // UTF-8 output whatever the console code page is (Windows Traditional Chinese uses Big5).
+        System.setOut(java.io.PrintStream(java.io.FileOutputStream(java.io.FileDescriptor.out), true, "UTF-8"))
         fun opt(name: String) = args.indexOf(name).takeIf { it >= 0 && it + 1 < args.size }?.let { args[it + 1] }
         val models = ModelStore(opt("--models")?.let(::File) ?: AppDirs.models)
         if ("--download" in args) {

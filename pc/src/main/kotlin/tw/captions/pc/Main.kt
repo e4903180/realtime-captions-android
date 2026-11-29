@@ -46,6 +46,14 @@ fun main(args: Array<String>) {
         }
 
         Window(onCloseRequest = ::quit, state = panel, title = "即時字幕", icon = icon) {
+            // Open in front of other windows (Windows may otherwise leave it behind the active app).
+            LaunchedEffect(Unit) {
+                window.isAlwaysOnTop = true
+                window.toFront()
+                window.requestFocus()
+                kotlinx.coroutines.delay(300)
+                window.isAlwaysOnTop = false
+            }
             AppTheme {
                 ControlPanel(session, settings, ui, onResetBar = {
                     session.update { it.copy(barX = null, barY = null) }
