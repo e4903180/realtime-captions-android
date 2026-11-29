@@ -4,17 +4,20 @@ SwiftUI 畫面＋共用的 Kotlin 核心（`../core`，Kotlin Multiplatform）�
 
 ## 目前功能
 
-- 離線即時字幕（X-ASR 160 ms、Silero VAD、CAM++ 說話者 A／B／C），和 Android 版同一組模型與設定
-- 第一次按「開始」時下載模型（約 163 MB），之後不用網路
-- 簡體輸出轉台灣繁體用語（和 Android 版同一批 OpenCC 字典）
-- 大字、黑底，已確定（黃）／還會變（灰）分色，字體大小 A−／A+，清除
-- 引擎選單：離線＋說話者，或 Azure 雲端（要自己的金鑰，在「雲端服務設定」填，存在 iOS 鑰匙圈）
-- 收音時螢幕不會自動關閉；鎖定畫面後也會繼續收音（背景音訊）
+和 Android 版相同（docs/user-guide.md），同一個 App 支援 iPhone 和 iPad：
+
+- 離線即時字幕（X-ASR 160 ms、Silero VAD、CAM++ 說話者 A／B／C），第一次按「開始」時下載模型（約 163 MB），之後不用網路
+- Azure 雲端辨識（自己的金鑰，存在 iOS 鑰匙圈）與雲端用量、費用估計、每月上限
+- 自訂詞彙（離線熱詞與 Azure Phrase List）、說話者辨識開關與人數、長按命名、認得的人
+- 看電視模式、背景聲音過濾、逐字稿紀錄（.txt／.srt 下載）、AI 校稿（自己的 Anthropic 金鑰）
+- 簡體輸出轉台灣繁體用語、深色／淺色跟隨系統、鎖定畫面後繼續收音
+
+隱私：見 [docs/privacy.md](../docs/privacy.md)。
 
 ## 需要什麼
 
 - 一台 Mac，裝 Xcode（建議 16 以上；需要 macOS 14.5 以上）、JDK 17、[XcodeGen](https://github.com/yonaskolb/XcodeGen)（`brew install xcodegen`）
-- iPhone，iOS 16 以上
+- iPhone 或 iPad，iOS／iPadOS 16 以上
 - 一個 Apple ID（免費即可）
 
 ## 在 Mac 上建置
