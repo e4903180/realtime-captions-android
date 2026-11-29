@@ -7,6 +7,7 @@ on:
     paths: ["core/**", "pc/**", "buildSrc/**", ".github/workflows/desktop.yml", "settings.gradle.kts", "gradle.properties", "gradle/**"]
   pull_request:
     paths: ["core/**", "pc/**", "buildSrc/**", ".github/workflows/desktop.yml", "settings.gradle.kts", "gradle.properties", "gradle/**"]
+    tags: ["desktop-v*"]
   workflow_dispatch:
 
 concurrency:
@@ -64,3 +65,24 @@ jobs:
             pc/build/Captions-windows-portable.zip
             pc/build/Captions-mac-arm64.dmg
           if-no-files-found: error
+
+  # A desktop-v* tag publishes the installers as a GitHub Release (only the installers, notes from pc/RELEASE_NOTES.md).
+  release:
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          find dist -type f
+          gh release create "$GITHUB_REF_NAME" --title "電腦版 ${GITHUB_REF_NAME#desktop-}（Windows／Mac）" --notes-file pc/RELEASE_NOTES.md \
+            $(find dist -type f \( -name '*.msi' -o -name '*.zip' -o -name '*.dmg' \))
