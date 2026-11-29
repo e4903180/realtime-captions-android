@@ -161,6 +161,10 @@ class BufferedAudioInput(
     private var current: FloatArray? = null
     private var offset = 0
 
+    /** Seconds of microphone audio waiting here to be read (the latency log, ADR-046). */
+    val bufferedSec: Double
+        get() = (queue.size.toLong() * chunkSamples + ((current?.size ?: 0) - offset)) / SAMPLE_RATE.toDouble()
+
     private val reader = Thread({
         runCatching { raisePriority() }
         try {

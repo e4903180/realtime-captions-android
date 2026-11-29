@@ -90,6 +90,44 @@ private fun speakerOf(index: Int): SpeakerId? = if (index >= 0) SpeakerId(index)
 fun partialEvent(text: String, speakerIndex: Int): TranscriptEvent = TranscriptEvent.Partial(text, speakerOf(speakerIndex))
 fun finalEvent(text: String, speakerIndex: Int): TranscriptEvent = TranscriptEvent.Final(text, speakerOf(speakerIndex))
 fun errorEvent(message: String, recoverable: Boolean): TranscriptEvent = TranscriptEvent.Error(message, recoverable)
+
+/**
+ * The same caption with its timing for the latency log (ADR-046). [resultEndSec] below 0 means the
+ * engine does not say where its text ends (the offline engine). Other events come back unchanged.
+ */
+fun withTiming(event: TranscriptEvent, sentSec: Double, resultEndSec: Double, backlogSec: Double): TranscriptEvent {
+    val timing = CaptionTiming(sentSec, resultEndSec.takeIf { it >= 0 }, backlogSec)
+    return when (event) {
+        is TranscriptEvent.Partial -> event.copy(timing = timing)
+        is TranscriptEvent.Final -> event.copy(timing = timing)
+        else -> event
+    }
+}
+
+/** Latency log of one session; Swift appends [LatencyRecorder.header] and then [latencyLine] for each caption. */
+fun createLatencyRecorder(startedAtMs: Long, info: Map<String, String>): LatencyRecorder = LatencyRecorder(startedAtMs, info)
+
+/** The CSV line for [event], or null when it is not a caption with timing. */
+fun latencyLine(recorder: LatencyRecorder, event: TranscriptEvent, nowMs: Long, network: String): String? =
+    recorder.record(event, nowMs, network)?.let { Latency.csvLine(it) }
+
+/** One saved file read back, with its summary numbers (seconds; -1 when there is nothing to say). */
+class LatencyOverview(val session: LatencySession) {
+    private val s = session.summary()
+    val engine: String get() = session.engine
+    val startedAtMs: Long get() = session.startedAtMs
+    val durationSec: Double get() = session.durationSec
+    val lines: Int get() = s.lines
+    val firstMedianSec: Double get() = s.firstMedianSec ?: -1.0
+    val firstP90Sec: Double get() = s.firstP90Sec ?: -1.0
+    val maxSec: Double get() = s.maxSec ?: -1.0
+    val maxAtMs: Long get() = s.maxAtMs ?: -1L
+    val slowStretches: Int get() = s.slowStretches
+    val cause: String? get() = Latency.cause(session)
+    val networks: List<String> get() = session.samples.map { it.network }.distinct()
+}
+
+fun latencyOverview(text: String): LatencyOverview = LatencyOverview(Latency.parse(text))
 fun levelEvent(level: Float): TranscriptEvent = TranscriptEvent.AudioLevel(level)
 fun listeningEvent(): TranscriptEvent = TranscriptEvent.Listening
 

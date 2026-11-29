@@ -147,6 +147,9 @@ class CaptionViewModel(app: Application) : AndroidViewModel(app) {
 
     private val transcriptStore = tw.captions.app.history.TranscriptStore(app)
 
+    /** 延遲紀錄 (ADR-046): only records how late captions were; never changes the engine. */
+    private val latency = tw.captions.app.history.LatencyStore(app)
+
     /**
      * For writing transcripts to disk. Not tied to the screen: when the app is closed while
      * captions run, the last lines are still saved (viewModelScope is already cancelled then).
@@ -788,6 +791,7 @@ class CaptionViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(running = true, idlePaused = false, captions = it.captions.copy(error = null)) }
         sessionActive = true
         beginTranscript(engine.id)
+        latency.begin(latencyInfo(engine.id))
         watchIdle()
         if (debugWav == null) watchMic(true)
         if (EngineCatalog.byId(engine.id)?.paid == true) {
@@ -820,6 +824,7 @@ class CaptionViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     if ((event is tw.captions.core.TranscriptEvent.Partial && event.text.isNotBlank()) || event is tw.captions.core.TranscriptEvent.Final) {
                         lastSpeechMs = android.os.SystemClock.elapsedRealtime()
+                        latency.record(event)
                     }
                     if (event is tw.captions.core.TranscriptEvent.Error && isPaid(engine.id) && !event.message.contains("金鑰") && offlineReady()) {
                         // No network or the service is down: keep captions going with the offline engine.
@@ -943,16 +948,44 @@ class CaptionViewModel(app: Application) : AndroidViewModel(app) {
             sessionActive = false
             finishTranscript()
         }
+        latency.end()
         _ui.update { it.copy(running = false, cloudSeconds = null, captions = it.captions.copy(isListening = false)) }
     }
 
     fun clear() {
+        latency.newLine()
         assembler.reset()
         reviewed.clear()
         proofTimer?.cancel()
         clusterer.replaceProfiles(emptyMap())
         _ui.update { it.copy(captions = CaptionState(isListening = it.running)) }
     }
+
+    /** What this session ran on, written at the top of its latency log. */
+    private fun latencyInfo(engineId: String): Map<String, String> {
+        val app = getApplication<Application>()
+        val version = tw.captions.app.BuildConfig.VERSION_NAME
+        val ui = _ui.value
+        return linkedMapOf(
+            "engine" to engineId,
+            "platform" to "android",
+            "device" to "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}",
+            "os" to "Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})",
+            "app" to version,
+            "mic" to (if (debugWav != null) "wav" else if (ui.micType == tw.captions.app.engine.Microphones.AUTO) "auto" else "type ${ui.micType}"),
+            "system_noise_suppression" to ui.systemNoiseSuppression.toString(),
+            "speakers" to ui.speakersOn.toString(),
+            "tv_mode" to ui.tvMode.toString(),
+        )
+    }
+
+    /** Saved latency logs, newest first, for the 延遲紀錄 screen. */
+    fun latencySessions(): List<tw.captions.core.LatencySession> = latency.loadAll().map { it.second }
+
+    /** One file with every saved latency log, for sharing. */
+    fun exportLatency(): java.io.File = latency.exportAll()
+
+    fun deleteLatency() = latency.deleteAll()
 
     /** Cycles the background filter: off → dim → hide → off. */
     fun toggleBackground() {

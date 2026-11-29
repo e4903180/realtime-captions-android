@@ -221,6 +221,7 @@ final class CaptionViewModel: ObservableObject {
             recorder = TranscriptStore.isEnabled ? TranscriptRecorder(engine: EngineInfo.byId(engineId).name, existing: lines) : nil
             try engine.begin(onEvents: deliver)
             begun = engine
+            LatencyStore.shared.begin(info: LatencyStore.info(engine: useCloud ? EngineInfo.azureId : EngineInfo.offlineId, speakers: speakersOn, tvMode: tvMode))
             try audio.start(onSamples: Self.audioHandler(engine: engine, deliver: deliver))
             self.engine = engine
             running = true
@@ -230,6 +231,7 @@ final class CaptionViewModel: ObservableObject {
             audio.stop()
             begun?.finish(onEvents: deliver)
             recorder = nil
+            LatencyStore.shared.end()
             self.error = error.localizedDescription
         }
     }
@@ -299,6 +301,7 @@ final class CaptionViewModel: ObservableObject {
         engine?.finish(onEvents: Self.eventHandler(deliveries, session: session))
         engine = nil
         recorder?.finish()
+        LatencyStore.shared.end()
         scheduleProofreading()
     }
 
@@ -310,6 +313,7 @@ final class CaptionViewModel: ObservableObject {
     }
 
     func clear() {
+        LatencyStore.shared.newLine()
         if let offline { IosBridgeKt.resetSpeakers(clusterer: offline.clusterer) }
         assembler.reset()
         finalSeqs.removeAll()
@@ -478,6 +482,7 @@ final class CaptionViewModel: ObservableObject {
         var state = assembler.state
         var sawFinal = false
         for e in events {
+            if e is TranscriptEventPartial || e is TranscriptEventFinal { LatencyStore.shared.record(e) }
             state = assembler.onEvent(event: e)
             if e is TranscriptEventFinal {
                 sawFinal = true

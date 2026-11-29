@@ -63,6 +63,7 @@ fun EnginePicker(
     onVocabulary: (String) -> Unit = {},
     onMic: (Int) -> Unit = {},
     onSystemNoiseSuppression: (Boolean) -> Unit = {},
+    onOpenLatency: () -> Unit = {},
 ) {
     var confirmRemove by remember { mutableStateOf<EngineInfo?>(null) }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = SheetBg) {
@@ -185,6 +186,10 @@ fun EnginePicker(
                     }
                 }
             }
+            // 延遲紀錄 (ADR-046): only records; nothing switches engines because of it.
+            Text("延遲紀錄", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text("看每次字幕比說話慢了幾秒，也可以把紀錄檔分享給開發者分析。", color = Sub, fontSize = 14.sp)
+            OutlinedButton(onClick = onOpenLatency) { Text("查看延遲紀錄", color = Ink) }
             Spacer(Modifier.height(16.dp))
         }
     }

@@ -21,6 +21,8 @@ final class AzureEngine: CaptionEngine {
     private var stream: SPXPushAudioInputStream?
     private var transcriber: SPXConversationTranscriber?
     private let lock = NSLock()
+    /// Samples written to Azure since `begin`, for the latency log (ADR-046).
+    private var sentSamples: Int64 = 0
 
     /// Off: speaker tags from Azure are ignored (ADR-033).
     var speakers = true
@@ -69,13 +71,25 @@ final class AzureEngine: CaptionEngine {
         }
 
         let speakers = self.speakers
+        lock.lock()
+        sentSamples = 0
+        lock.unlock()
+        // Where Azure's text ends (offset + duration, 100 ns ticks) against the audio sent so far.
+        let timed: (TranscriptEvent, UInt64?, UInt64?) -> TranscriptEvent = { [weak self] event, offset, duration in
+            guard let self, let offset, let duration else { return event }
+            self.lock.lock()
+            let sent = Double(self.sentSamples) / 16_000
+            self.lock.unlock()
+            let end = Double(offset + duration) / 10_000_000
+            return IosBridgeKt.withTiming(event: event, sentSec: sent, resultEndSec: end, backlogSec: 0)
+        }
         transcriber.addTranscribingEventHandler { _, e in
             guard let text = e.result?.text, !text.isEmpty else { return }
-            onEvents([IosBridgeKt.partialEvent(text: text, speakerIndex: speakers ? Self.speakerIndex(e.result?.speakerId) : -1)])
+            onEvents([timed(IosBridgeKt.partialEvent(text: text, speakerIndex: speakers ? Self.speakerIndex(e.result?.speakerId) : -1), e.result?.offset, e.result?.duration)])
         }
         transcriber.addTranscribedEventHandler { _, e in
             guard let text = e.result?.text, !text.isEmpty else { return }
-            onEvents([IosBridgeKt.finalEvent(text: text, speakerIndex: speakers ? Self.speakerIndex(e.result?.speakerId) : -1)])
+            onEvents([timed(IosBridgeKt.finalEvent(text: text, speakerIndex: speakers ? Self.speakerIndex(e.result?.speakerId) : -1), e.result?.offset, e.result?.duration)])
         }
         transcriber.addCanceledEventHandler { _, e in
             let message: String?
@@ -108,6 +122,9 @@ final class AzureEngine: CaptionEngine {
         var pcm = [Int16](repeating: 0, count: samples.count)
         for i in 0..<samples.count { pcm[i] = Int16(max(-1, min(1, samples[i])) * 32767) }
         stream.write(pcm.withUnsafeBufferPointer { Data(buffer: $0) })
+        lock.lock()
+        sentSamples += Int64(samples.count)
+        lock.unlock()
         var copy = samples
         let level = copy.withUnsafeMutableBufferPointer { IosBridgeKt.levelOfSamples(src: $0.baseAddress!, count: Int32($0.count)) }
         onEvents([IosBridgeKt.levelEvent(level: level)])

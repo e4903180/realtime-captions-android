@@ -86,6 +86,7 @@ class MainActivity : ComponentActivity() {
             var showSettings by remember { mutableStateOf(false) }
             var showPeople by remember { mutableStateOf(false) }
             var showTranscripts by remember { mutableStateOf(false) }
+            var showLatency by remember { mutableStateOf(false) }
             val level = viewModel.audioLevel.collectAsStateWithLifecycle()
             CaptionScreen(
                 ui = ui,
@@ -119,6 +120,15 @@ class MainActivity : ComponentActivity() {
                     onVocabulary = viewModel::setVocabulary,
                     onMic = viewModel::setMic,
                     onSystemNoiseSuppression = viewModel::setSystemNoiseSuppression,
+                    onOpenLatency = { showEngines = false; showLatency = true },
+                )
+            }
+            if (showLatency) {
+                tw.captions.app.ui.LatencyScreen(
+                    load = viewModel::latencySessions,
+                    export = viewModel::exportLatency,
+                    onDeleteAll = viewModel::deleteLatency,
+                    onDismiss = { showLatency = false },
                 )
             }
             if (showPeople) {
