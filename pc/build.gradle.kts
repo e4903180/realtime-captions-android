@@ -81,7 +81,8 @@ compose.desktop {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi)
             packageName = "Captions"
             packageVersion = providers.gradleProperty("pcVersion").getOrElse("1.0.0")
-            description = "即時字幕"
+            // WiX (MSI) only takes Windows-1252 text here, so names shown by the installer stay in English.
+            description = "Live captions"
             vendor = "realtime-captions"
             // Preferences, JNA, the Azure SDK and HTTPS downloads need modules jlink would leave out.
             includeAllModules = true
@@ -91,7 +92,7 @@ compose.desktop {
                 perUserInstall = true
                 menu = true
                 shortcut = true
-                menuGroup = "即時字幕"
+                menuGroup = "Captions"
                 upgradeUuid = "6f1c9b52-3d7e-4f0a-9a43-2c1f5d8e7b10"
                 iconFile.set(file("icons/captions.ico"))
             }

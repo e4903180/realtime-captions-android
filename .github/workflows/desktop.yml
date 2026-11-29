@@ -52,6 +52,10 @@ jobs:
           codesign --verify --deep --strict "$app"
           mkdir -p pc/build/dmg && cp -R "$app" pc/build/dmg/ && ln -s /Applications pc/build/dmg/Applications
           hdiutil create -volname "即時字幕" -srcfolder pc/build/dmg -ov -format UDZO pc/build/Captions-mac-arm64.dmg
+      - name: Packaging logs
+        if: failure()
+        shell: bash
+        run: find pc/build/compose/logs -type f -exec sh -c 'echo "== $1"; cat "$1"' _ {} \; || true
       - uses: actions/upload-artifact@v4
         with:
           name: captions-desktop-${{ runner.os }}
