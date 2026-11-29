@@ -27,9 +27,9 @@ jobs:
         with:
           path: ~/.cache/realtime-captions
           key: sherpa-downloads-${{ hashFiles('buildSrc/src/**', 'buildSrc/build.gradle.kts') }}
-      - name: Test core and desktop, build debug APK
+      - name: Test core, desktop and transcriber, build debug APK
         timeout-minutes: 30
-        run: ./gradlew :core:test :desktop:test :pc:test :app:assembleDebug
+        run: ./gradlew :core:test :desktop:test :pc:test :transcribe:test :transcribe:installDist :app:assembleDebug
       # Report only (abortOnError = false in app/build.gradle.kts).
       - name: Android lint (report only)
         timeout-minutes: 15

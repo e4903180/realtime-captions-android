@@ -40,6 +40,8 @@ include(":core")
 include(":desktop")
 // 電腦版即時字幕（Windows／Mac）：擷取電腦正在播放的聲音，字幕顯示在置頂的字幕列（ADR-043）。
 include(":pc")
+// 影片／音檔轉逐字稿的指令列工具（ADR-047）。
+include(":transcribe")
 // The Android app needs the Android SDK. Set -PcoreOnly=true to build/test only the pure-Kotlin core.
 if (providers.gradleProperty("coreOnly").orNull != "true") {
     include(":app")
