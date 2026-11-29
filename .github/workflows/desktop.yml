@@ -8,6 +8,11 @@ on:
   pull_request:
     paths: ["core/**", "pc/**", "buildSrc/**", ".github/workflows/desktop.yml", "settings.gradle.kts", "gradle.properties", "gradle/**"]
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "To publish a GitHub Release, its tag (e.g. desktop-v1.0.0); empty builds only"
+        required: false
+        default: ""
 
 concurrency:
   group: desktop-${{ github.ref }}
@@ -64,3 +69,26 @@ jobs:
             pc/build/Captions-windows-portable.zip
             pc/build/Captions-mac-arm64.dmg
           if-no-files-found: error
+
+  # Run by hand with a release_tag: publishes the installers as a GitHub Release (only the installers,
+  # notes from pc/RELEASE_NOTES.md), tagged on the commit that was built.
+  release:
+    if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          find dist -type f
+          tag="${{ inputs.release_tag }}"
+          gh release create "$tag" --target "$GITHUB_SHA" --title "電腦版 ${tag#desktop-}（Windows／Mac）" --notes-file pc/RELEASE_NOTES.md \
+            $(find dist -type f \( -name '*.msi' -o -name '*.zip' -o -name '*.dmg' \))

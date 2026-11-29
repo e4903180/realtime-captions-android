@@ -83,7 +83,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi)
             packageName = "Captions"
-            packageVersion = providers.gradleProperty("pcVersion").getOrElse("1.0.0")
+            packageVersion = providers.gradleProperty("pcVersion").getOrElse("1.0.0") // also the desktop-v tag
             // WiX (MSI) only takes Windows-1252 text here, so names shown by the installer stay in English.
             description = "Live captions"
             vendor = "realtime-captions"
