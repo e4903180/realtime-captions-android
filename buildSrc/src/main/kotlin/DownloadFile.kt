@@ -90,4 +90,17 @@ object Sherpa {
     val androidAar = Artifact("sherpa-onnx-$VERSION.aar", "4c766e2e74c9d33d595338c21fe3b305c73ba45d47e96a235675c33142a2ec50")
     val nativeWinX64 = Artifact("sherpa-onnx-native-lib-win-x64-$VERSION.jar", "26a9072f4a47be3a73bfbbba5f25e6e8b84b24734be651de2d480ae753ae6508")
     val nativeLinuxX64 = Artifact("sherpa-onnx-native-lib-linux-x64-$VERSION.jar", "42330fbcfe4f771386545397ebf8a8dd2176ff913a254331226c01ad87982e17")
+    val nativeMacArm64 = Artifact("sherpa-onnx-native-lib-osx-aarch64-$VERSION.jar", "9c85930bcf081eb285a324f0f97eec63054a2a6ba7baf47408b83683add2a675")
+    val nativeMacX64 = Artifact("sherpa-onnx-native-lib-osx-x64-$VERSION.jar", "9279efce3fe715a88197f97806a527ed7765bae8940ceba6aa82825e5ea107ef")
+
+    /** Native libraries for the machine running the build (Windows x64, macOS arm64/x64 or Linux x64). */
+    fun nativeForHost(): Artifact {
+        val os = System.getProperty("os.name").lowercase()
+        val arm = System.getProperty("os.arch").let { it == "aarch64" || it == "arm64" }
+        return when {
+            os.startsWith("windows") -> nativeWinX64
+            os.startsWith("mac") -> if (arm) nativeMacArm64 else nativeMacX64
+            else -> nativeLinuxX64
+        }
+    }
 }

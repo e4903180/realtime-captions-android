@@ -393,3 +393,26 @@
 - **決定：** 依「其他方面變差就不採用」的原則，都不採用，core 不改，也不留實驗用的選項。保留測資產生器和 `:desktop --interjection-test`，換更好的說話者模型時可以重測。
 - **後果：** 兩人重疊說話、停頓很短的插話，目前還是會併進上一個人的句子。
 
+
+## ADR-043 電腦版（Windows／Mac）：擷取電腦播放的聲音，字幕列置頂
+
+- **日期：** 2026-11-29
+- **背景：** tony 想在電腦上看影片（YouTube、串流、會議軟體）時同步出現字幕，Windows 和 Mac 都要。手機版是用麥克風收現場聲音；電腦上的聲音本來就在電腦裡，直接擷取播放的聲音最準，也不會收到旁邊的雜音。
+- **決定：**
+  - 新模組 `pc/`，用 Compose Multiplatform Desktop（Kotlin/JVM），一套程式兩個系統。共用 `core` 的斷句接行、說話者規則（SpeakerPolicy）、OpenCC 台灣用語、逐字稿（Transcript／SRT）、雲端用量。
+  - 收音：
+    - Windows：WASAPI 播放聲音擷取（loopback），用 JNA 直接呼叫系統，不需要虛擬音效卡或「立體聲混音」。沒有聲音在播時 Windows 不給資料，程式依時間補靜音，最後一句才會結束。
+    - Mac：Core Audio process tap（macOS 14.2 以上），小型 Swift 程式 `pc/macos/SystemAudioTap.swift` 打包在 App 裡，把聲音傳給主程式。只需要「系統聲音錄製」權限，不需要螢幕錄製權限。
+    - 也可以選麥克風。
+  - 聲音一律轉成 16 kHz 單聲道，用加窗 sinc 低通重取樣（48 kHz／44.1 kHz 都可），避免線性重取樣的混疊。
+  - 引擎：離線用跟手機一樣的 sherpa-onnx X-ASR 160 ms + Silero VAD + CAM++（0.6 秒斷句、20 ms 音框、4 執行緒）；雲端用 Azure（Java SDK，使用者自己的金鑰）。金鑰存法：Windows 用 DPAPI（綁 Windows 帳號），Mac 存鑰匙圈。
+  - 畫面：設定視窗＋字幕列。字幕列是無邊框、半透明、永遠在最上層的視窗，可拖動、拖右下角改大小，滑鼠移上去才出現開始／停止、字體大小、設定按鈕。字體、背景深淺、行數、位置都會記住。
+  - 逐字稿：每次開始到停止自動存成 .txt 和 .srt（文件／即時字幕逐字稿），只存文字。
+  - 打包：GitHub Actions 在 Windows 打包 MSI（只裝給目前使用者，不需要系統管理員）和免安裝 zip，在 Mac 打包 DMG（ad-hoc 簽章）。不買付費簽章：Windows 第一次會跳 SmartScreen，Mac 第一次要在「隱私權與安全性」按「仍要打開」（docs/install-desktop.md）。
+- **理由：** Compose Desktop 可以直接用現有的 Kotlin 核心與 sherpa-onnx JVM 版，Windows／Mac 一套程式；擷取播放的聲音比麥克風準，也沒有喇叭回授的問題。
+- **其他選項：** Electron／Web（要另外接原生收音，核心要重寫）；Mac 用 ScreenCaptureKit（需要螢幕錄製權限，macOS 15 起每個月會再問一次）；虛擬音效卡（BlackHole／VB-Cable，要另外安裝，也會改到使用者的音訊設定）。
+- **後果：**
+  - `ModelStore`、`Hotwords`、`AzureSpeechEngine`、`OpenCcTaiwan` 先從 Android 複製到 `pc/`（拿掉 Android 類別）。之後若要減少重複，可以把它們搬到一個共用的 JVM 模組。
+  - Mac 需要 macOS 14.2 以上才能擷取播放的聲音（更舊的 Mac 只能用麥克風）。
+  - Mac 上全螢幕播放（影片自己的全螢幕空間）時字幕列不會蓋在上面，請用視窗模式或瀏覽器的「劇院模式」。
+  - 每個系統各自打包（sherpa-onnx 原生程式庫依作業系統／CPU 不同）。

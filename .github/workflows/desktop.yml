@@ -1,0 +1,66 @@
+name: Desktop
+
+# 電腦版（Windows／Mac）：每次修改都在兩個系統上編譯、跑測試、打包成安裝檔（ADR-043）。
+on:
+  push:
+    branches: [main]
+    paths: ["core/**", "pc/**", "buildSrc/**", ".github/workflows/desktop.yml", "settings.gradle.kts", "gradle.properties", "gradle/**"]
+  pull_request:
+    paths: ["core/**", "pc/**", "buildSrc/**", ".github/workflows/desktop.yml", "settings.gradle.kts", "gradle.properties", "gradle/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/realtime-captions
+          key: sherpa-downloads-${{ runner.os }}-${{ hashFiles('buildSrc/src/**', 'buildSrc/build.gradle.kts') }}
+      - name: Test
+        run: ./gradlew -PcoreOnly=true :pc:test
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./gradlew -PcoreOnly=true :pc:packageMsi :pc:createDistributable
+          Compress-Archive -Path pc/build/compose/binaries/main/app/Captions -DestinationPath pc/build/Captions-windows-portable.zip
+      - name: Package (Mac)
+        if: runner.os == 'macOS'
+        run: |
+          ./gradlew -PcoreOnly=true :pc:createDistributable
+          app=pc/build/compose/binaries/main/app/Captions.app
+          helper=$(find "$app" -name captions-audio-tap -type f | head -1)
+          test -n "$helper" && test -x "$helper" && ls -l "$helper"
+          # Ad-hoc signature: without a paid Apple account macOS still needs every binary signed.
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep --strict "$app"
+          mkdir -p pc/build/dmg && cp -R "$app" pc/build/dmg/ && ln -s /Applications pc/build/dmg/Applications
+          hdiutil create -volname "即時字幕" -srcfolder pc/build/dmg -ov -format UDZO pc/build/Captions-mac-arm64.dmg
+      - name: Packaging logs
+        if: failure()
+        shell: bash
+        run: find pc/build/compose/logs -type f -exec sh -c 'echo "== $1"; cat "$1"' _ {} \; || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: captions-desktop-${{ runner.os }}
+          path: |
+            pc/build/compose/binaries/main/msi/*.msi
+            pc/build/Captions-windows-portable.zip
+            pc/build/Captions-mac-arm64.dmg
+          if-no-files-found: error
