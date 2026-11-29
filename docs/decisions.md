@@ -423,3 +423,12 @@
 - **背景：** tony 要把 App 也裝到自己的 iPad。原本 `TARGETED_DEVICE_FAMILY` 只有 iPhone，在 iPad 上只會以放大的 iPhone 相容模式執行。
 - **決定：** 同一個 App 同時支援 iPhone 和 iPad（`TARGETED_DEVICE_FAMILY = 1,2`），iPad 支援四個方向，可以分割畫面。畫面沿用 SwiftUI 版面，字幕會跟著畫面寬度排。用同一個免費 Apple ID 安裝，一樣 7 天要重新簽。
 - **後果：** 免費帳號最多可登記 3 台裝置。iPad 版面還沒針對大螢幕特別設計，之後看使用情況再調整。
+
+## ADR-045 iPhone／iPad 版用 GitHub 原始碼發布
+
+- **日期：** 2026-11-29
+- **背景：** tony 要 iOS 版也發布。iOS 只能安裝經 Apple 簽章的 App；App Store 和 TestFlight 都要付費的 Apple Developer Program（每年 US$99），免費 Apple ID 簽的 App 只能裝在登記過的自己裝置上，7 天過期。
+- **決定：** tony 選擇在 GitHub Release 放 iOS 版原始碼和建置說明（docs/install-ios.md），不加入付費帳號。tony 自己的 iPhone、iPad 繼續由 Mac 每 7 天重裝。
+- **其他選項：** 付費帳號上 TestFlight／App Store（一般人可直接安裝，描述檔一年）；完全不發布。
+- **準備：** 已加隱私權清單 `PrivacyInfo.xcprivacy`（不追蹤、不收集；UserDefaults 原因 CA92.1）、`ITSAppUsesNonExemptEncryption = false`、隱私權政策 docs/privacy.md，之後若改上 App Store 可直接沿用。
+- **後果：** 只有有 Mac 和 Xcode 的人能自己裝；版本號 iOS 0.2.0。
