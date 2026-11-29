@@ -2,7 +2,7 @@
 
 ## 問題
 
-模擬器驗證（Pixel 8，debug wav：家庭晚餐 3 人，正確 A B C A B C）：
+模擬器驗證（Pixel 8，debug wav：晚餐對話 3 人，正確 A B C A B C）：
 
 - 畫面最後是 A B A A B A。第 3 句說完時 logcat 記成 `final [C]`，約 6 秒後畫面上變成 A。
 - 不清除再按開始，上一輪的舊句子會 A→C→A 來回變。

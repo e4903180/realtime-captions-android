@@ -236,7 +236,7 @@ aishell1 16 個、alimeeting 8 個、cvtw 16 個；欄位：說話者正確率�
 | Regroup, number of people given | cvtw | 16 | 97.9% | 2.0 / 2.0 |
 
 
-## 模擬器（Pixel 8，debug wav 家庭晚餐，正確 A B C A B C）
+## 模擬器（Pixel 8，debug wav 晚餐對話，正確 A B C A B C）
 
 | 版本 | 畫面最後的字母 | 已顯示的字母被改 | 不清除再跑一次 |
 |---|---|---|---|
