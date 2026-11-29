@@ -6,6 +6,12 @@ on:
     paths: ["core/**", "ios/**", ".github/workflows/ios.yml", "settings.gradle.kts", "gradle.properties", "gradle/**"]
   pull_request:
     paths: ["core/**", "ios/**", ".github/workflows/ios.yml", "settings.gradle.kts", "gradle.properties", "gradle/**"]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "To publish a GitHub Release of the source (e.g. ios-v0.2.0); empty builds only"
+        required: false
+        default: ""
 
 concurrency:
   group: ios-${{ github.ref }}
@@ -41,3 +47,20 @@ jobs:
           name: ios-test-log
           path: ios/build/test.log
           if-no-files-found: ignore
+  # Run by hand with a release_tag, after the full build and tests pass: publishes a source-only
+  # GitHub Release (ADR-045; iOS has no installable file without a paid Apple account), notes from
+  # ios/RELEASE_NOTES.md, tagged on the commit that was tested.
+  release:
+    if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+    needs: ios
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${{ inputs.release_tag }}"
+          gh release create "$tag" --target "$GITHUB_SHA" --title "iPhone／iPad 版 ${tag#ios-v}（原始碼）" --notes-file ios/RELEASE_NOTES.md
