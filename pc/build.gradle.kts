@@ -74,7 +74,10 @@ compose.desktop {
         mainClass = "tw.captions.pc.MainKt"
         jvmArgs += listOf("-Xmx1g", "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8")
         if (isMac) {
-            jvmArgs += listOf("-Dapple.awt.application.appearance=system")
+            // Skia's Metal renderer changes the window shadow off the main thread, which macOS 27
+            // aborts the app for ("Must only be used from the main thread"). Software drawing is
+            // plenty for a settings window and a caption bar.
+            jvmArgs += listOf("-Dapple.awt.application.appearance=system", "-Dskiko.renderApi=SOFTWARE")
         }
 
         nativeDistributions {
