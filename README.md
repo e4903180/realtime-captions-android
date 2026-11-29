@@ -24,6 +24,7 @@ Android 和 iPhone 的即時字幕 App：把身邊的人說的話即時變成字
 | `core` | Kotlin Multiplatform（JVM 給 Android／桌機，iOS 給 iPhone）。`SpeechEngine` 介面、`CaptionAssembler`（中間／定稿結果 → 字幕狀態、已確定／未確定、接行、重新分組）、`TextProcessor`（空白、全形標點、校正字典、簡轉繁）、`StreamingPipeline`（串流辨識＋人聲偵測斷句＋說話者標籤）、`SpeakerClusterer`（即時說話者分群） |
 | `app` | Android 畫面（Jetpack Compose）與引擎：`SherpaOnnxEngine`（離線，有說話者標籤；X-ASR 160 ms 預設、480 ms 省電；模型可下載或移除）和 `AzureSpeechEngine`（使用者自己的 Azure 金鑰，加密存放） |
 | `ios` | iPhone App（SwiftUI），用同一個核心和同一組 sherpa-onnx 模型；見 [ios/README.md](ios/README.md) |
+| `pc` | 電腦版（Windows／Mac，Compose Desktop）：擷取電腦正在播放的聲音（Windows WASAPI、Mac Core Audio），字幕顯示在永遠置頂、可拖動的半透明字幕列；離線與 Azure 引擎、逐字稿 .txt／.srt。安裝與使用見 [docs/install-desktop.md](docs/install-desktop.md)（ADR-043） |
 | `desktop` | 同一套 sherpa-onnx 流程跑在 JVM 上，以及 benchmark（寫出 [docs/benchmark.md](docs/benchmark.md) 等報告） |
 | `testdata` | 合成多人對話（Windows TTS）與標準答案、噪音版本；真實語音的下載與轉換腳本 |
 | `tools/whisper-bench` | Whisper／Breeze、Google、Azure 的對照測試（Python） |
