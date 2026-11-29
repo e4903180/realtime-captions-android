@@ -12,6 +12,10 @@ final class OfflineEngine {
     private let queue = DispatchQueue(label: "tw.captions.pipeline", qos: .userInitiated)
     private let pipeline: StreamingPipeline
     private var pending: [Float] = []
+    /// Samples handed in by the microphone and samples decoded, for the latency log (ADR-046).
+    private let counts = NSLock()
+    private var received: Int64 = 0
+    private var decoded: Int64 = 0
 
     /// Second pass (ADR-025): runs on its own queue so live captions never wait for it.
     private let secondPass: SherpaSecondPass?
@@ -47,7 +51,13 @@ final class OfflineEngine {
     var hasSecondPass: Bool { secondPass != nil }
 
     /// Starts counting finished lines from 0 again.
-    func restartCount() { queue.async { [self] in finalCount = 0 } }
+    func restartCount() {
+        counts.lock()
+        received = 0
+        decoded = 0
+        counts.unlock()
+        queue.async { [self] in finalCount = 0 }
+    }
 
     /// After a Final, hands its audio to the second pass. Runs on `queue`.
     private func reviseFinals(in events: [TranscriptEvent]) {
@@ -68,13 +78,22 @@ final class OfflineEngine {
 
     /// Queues audio for decoding; call from any thread.
     func feed(_ samples: [Float], onEvents: @escaping ([TranscriptEvent]) -> Void) {
+        counts.lock()
+        received += Int64(samples.count)
+        counts.unlock()
         queue.async { [self] in
             pending.append(contentsOf: samples)
             while pending.count >= Self.chunkSamples {
                 let chunk = Array(pending.prefix(Self.chunkSamples))
                 pending.removeFirst(Self.chunkSamples)
                 let events = pipeline.feed(input: FloatArrays.toKotlin(chunk))
-                if !events.isEmpty { onEvents(events) }
+                counts.lock()
+                decoded += Int64(chunk.count)
+                let sent = Double(decoded) / 16_000
+                let backlog = Double(received - decoded) / 16_000
+                counts.unlock()
+                // The model does not say where its text ends; audio still waiting is the delay we can see.
+                if !events.isEmpty { onEvents(events.map { IosBridgeKt.withTiming(event: $0, sentSec: sent, resultEndSec: -1, backlogSec: backlog) }) }
                 reviseFinals(in: events)
             }
         }

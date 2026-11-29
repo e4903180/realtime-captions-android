@@ -100,14 +100,23 @@ class AzureSpeechEngine(
             }.onFailure { Log.w(TAG, "phrase list not applied", it) }
         }
 
+        // Audio handed to Azure so far, and the microphone audio still waiting: the latency log (ADR-046).
+        val sentSamples = java.util.concurrent.atomic.AtomicLong(0)
+        var buffered: BufferedAudioInput? = null
+        fun timing(offset: java.math.BigInteger?, duration: java.math.BigInteger?): tw.captions.core.CaptionTiming {
+            // Offset and duration are in 100 ns ticks from the start of the audio stream.
+            val end = if (offset != null && duration != null) (offset.toLong() + duration.toLong()) / 10_000_000.0 else null
+            return tw.captions.core.CaptionTiming(sentSamples.get() / SAMPLE_RATE.toDouble(), end, buffered?.bufferedSec ?: 0.0)
+        }
+
         val withSpeakers = speakersOn()
         fun speaker(id: String?): SpeakerId? = if (!withSpeakers) null else id?.substringAfter("Guest-", "")?.toIntOrNull()?.let { SpeakerId(it - 1) }
 
         transcriber.transcribing.addEventListener { _, e ->
-            e.result.text?.takeIf { it.isNotBlank() }?.let { trySend(TranscriptEvent.Partial(it, speaker(e.result.speakerId))) }
+            e.result.text?.takeIf { it.isNotBlank() }?.let { trySend(TranscriptEvent.Partial(it, speaker(e.result.speakerId), timing = timing(e.result.offset, e.result.duration))) }
         }
         transcriber.transcribed.addEventListener { _, e ->
-            e.result.text?.takeIf { it.isNotBlank() }?.let { trySend(TranscriptEvent.Final(it, speaker(e.result.speakerId))) }
+            e.result.text?.takeIf { it.isNotBlank() }?.let { trySend(TranscriptEvent.Final(it, speaker(e.result.speakerId), timing = timing(e.result.offset, e.result.duration))) }
         }
         transcriber.canceled.addEventListener { _, e ->
             Log.w(TAG, "canceled: ${e.reason} ${e.errorCode}")
@@ -128,7 +137,7 @@ class AzureSpeechEngine(
 
         val pump = launch(Dispatchers.IO) {
             val input = try {
-                BufferedAudioInput(openInput())
+                BufferedAudioInput(openInput()).also { buffered = it }
             } catch (e: Exception) {
                 trySend(TranscriptEvent.Error("無法開啟麥克風", recoverable = false))
                 close()
@@ -148,6 +157,7 @@ class AzureSpeechEngine(
                         bytes.putShort((v * 32767).toInt().toShort())
                     }
                     stream.write(bytes.array().copyOf(n * 2))
+                    sentSamples.addAndGet(n.toLong())
                     val db = 20 * log10(sqrt(sum / n.coerceAtLeast(1)) + 1e-9)
                     trySend(TranscriptEvent.AudioLevel(((db + 60) / 50).toFloat().coerceIn(0f, 1f)))
                 }

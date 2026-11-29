@@ -168,6 +168,11 @@ struct EnginePickerView: View {
                 Section("文字校正") {
                     NavigationLink("整句重聽、AI 校稿") { CorrectionSettingsView(store: model.secondPassStore) }
                 }
+                Section {
+                    NavigationLink("延遲紀錄") { LatencyView() }
+                } footer: {
+                    Text("看每次字幕比說話慢了幾秒，也可以把紀錄檔分享給開發者分析。")
+                }
             }
             .confirmationDialog("移除這個模型？", isPresented: Binding(get: { confirmRemove != nil }, set: { if !$0 { confirmRemove = nil } }), titleVisibility: .visible) {
                 Button("移除", role: .destructive) {

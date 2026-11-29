@@ -42,7 +42,7 @@ final class CaptionsTests: XCTestCase {
 
     func testAssemblerCleansUpText() {
         let assembler = IosBridgeKt.createCaptionAssembler(converter: TaiwanChinese.makeConverter())
-        let state = assembler.onEvent(event: TranscriptEventFinal(text: "我们 坐 出租车 去,好吗?", speaker: nil, background: false, speakerName: nil, voice: nil))
+        let state = assembler.onEvent(event: TranscriptEventFinal(text: "我们 坐 出租车 去,好吗?", speaker: nil, background: false, speakerName: nil, voice: nil, timing: nil))
         XCTAssertEqual(state.lines.map(\.text), ["我們坐計程車去，好嗎？"])
     }
 

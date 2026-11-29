@@ -47,6 +47,8 @@ sealed interface TranscriptEvent {
         val background: Boolean = false,
         /** Name of a registered person ([VoiceRegistry]) when the voice is recognised. */
         val speakerName: String? = null,
+        /** How far behind the audio this text is, for the latency log (ADR-046). */
+        val timing: CaptionTiming? = null,
     ) : TranscriptEvent
 
     /**
@@ -61,6 +63,8 @@ sealed interface TranscriptEvent {
         val speakerName: String? = null,
         /** Voice profile of this line, so the user can say "this is Mom" and register it. */
         val voice: FloatArray? = null,
+        /** How far behind the audio this text is, for the latency log (ADR-046). */
+        val timing: CaptionTiming? = null,
     ) : TranscriptEvent
 
     data class Error(val message: String, val recoverable: Boolean) : TranscriptEvent

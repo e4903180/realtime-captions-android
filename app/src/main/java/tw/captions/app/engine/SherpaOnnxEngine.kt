@@ -114,17 +114,22 @@ class SherpaOnnxEngine(
             )
             // 20 ms chunks: the first words appear ~0.04 s sooner than with 100 ms (docs/latency.md).
             val chunk = FloatArray(SAMPLE_RATE / 50)
+            var fed = 0L
             while (currentCoroutineContext().isActive) {
                 val n = input.read(chunk)
                 if (n < 0) break
                 val events = pipeline.feed(if (n == chunk.size) chunk else chunk.copyOf(n))
+                fed += n
+                // The model does not say where its text ends; what was still waiting is the delay we can see.
+                val timing = tw.captions.core.CaptionTiming(sentSec = fed / SAMPLE_RATE.toDouble(), backlogSec = input.bufferedSec)
                 for (e in events) {
                     // Never write what people said to the system log in release builds.
                     if (e is TranscriptEvent.Final && tw.captions.app.BuildConfig.DEBUG) Log.i(TAG, "final [${e.speaker?.label}] ${e.text}")
-                    emit(e)
+                    emit(withTiming(e, timing))
                 }
             }
-            pipeline.flush().forEach { emit(it) }
+            val end = tw.captions.core.CaptionTiming(sentSec = fed / SAMPLE_RATE.toDouble())
+            pipeline.flush().forEach { emit(withTiming(it, end)) }
         } finally {
             input.close()
             asr.close()
@@ -262,4 +267,11 @@ class SherpaOnnxEngine(
 
         override fun close() = extractor.release()
     }
+}
+
+/** The same caption with its timing for the latency log (ADR-046). */
+internal fun withTiming(e: TranscriptEvent, timing: tw.captions.core.CaptionTiming): TranscriptEvent = when (e) {
+    is TranscriptEvent.Partial -> e.copy(timing = timing)
+    is TranscriptEvent.Final -> e.copy(timing = timing)
+    else -> e
 }

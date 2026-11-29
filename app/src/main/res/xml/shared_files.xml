@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Files the app hands to other apps when the user shares them (延遲紀錄, ADR-046). -->
+<paths>
+    <cache-path name="share" path="share/" />
+</paths>
