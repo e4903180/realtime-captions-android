@@ -30,8 +30,10 @@ class MacSystemAudio(helper: File = findHelper()) : AudioSource {
         thread = Thread({ pump(input, rate) }, "mac-audio-tap").apply { isDaemon = true; start() }
     }
 
-    private fun helperError(): String? =
-        synchronized(errors) { errors.toString() }.lineSequence().lastOrNull { it.isNotBlank() }?.removePrefix("captions-audio-tap: ")
+    private fun helperError(): String? {
+        val line = synchronized(errors) { errors.toString() }.lineSequence().lastOrNull { it.isNotBlank() }?.removePrefix("captions-audio-tap: ") ?: return null
+        return if ("NO_PERMISSION" in line) NO_PERMISSION else line
+    }
 
     private fun pump(input: DataInputStream, rate: Int) {
         val resampler = Resampler(rate, 1)
@@ -60,6 +62,7 @@ class MacSystemAudio(helper: File = findHelper()) : AudioSource {
 
     companion object {
         const val HELPER = "captions-audio-tap"
+        const val NO_PERMISSION = "Mac 還沒允許「Captions」錄製系統聲音。請到「系統設定 > 隱私權與安全性 > 螢幕與系統錄音」，在「系統聲音錄製」打開 Captions，再按開始。"
 
         /** Inside the app bundle (Compose app resources), or next to the build output when run from Gradle. */
         fun findHelper(): File {

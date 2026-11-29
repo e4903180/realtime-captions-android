@@ -58,6 +58,7 @@ object SelfTest {
             while (t < seconds) {
                 val n = input.read(chunk)
                 if (n < 0) break
+                if (n == 0) { println("（沒有收到聲音）"); continue }
                 all += chunk.copyOf(n)
                 for (i in 0 until n) { sum += chunk[i] * chunk[i]; peak = maxOf(peak, kotlin.math.abs(chunk[i])) }
                 t += n.toDouble() / SAMPLE_RATE
@@ -125,7 +126,11 @@ class WavSource(file: File, private val realTime: Boolean = true) : AudioSource 
     private val startNs = System.nanoTime()
 
     init {
-        val ais = AudioSystem.getAudioInputStream(file)
+        val ais = try {
+            AudioSystem.getAudioInputStream(file)
+        } catch (e: javax.sound.sampled.UnsupportedAudioFileException) {
+            throw IllegalArgumentException("只支援 WAV 檔（PCM）：$file", e)
+        }
         val target = AudioFormat(AudioFormat.Encoding.PCM_SIGNED, ais.format.sampleRate, 16, ais.format.channels, ais.format.channels * 2, ais.format.sampleRate, false)
         val pcm = AudioSystem.getAudioInputStream(target, ais).readAllBytes()
         val bb = ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN)

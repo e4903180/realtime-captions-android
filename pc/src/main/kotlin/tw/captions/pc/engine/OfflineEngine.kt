@@ -74,6 +74,7 @@ class OfflineEngine(
             while (currentCoroutineContext().isActive) {
                 val n = input.read(chunk)
                 if (n < 0) break
+                if (n == 0) continue
                 pipeline.feed(if (n == chunk.size) chunk else chunk.copyOf(n)).forEach { emit(it) }
             }
             pipeline.flush().forEach { emit(it) }

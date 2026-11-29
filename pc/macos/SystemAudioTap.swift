@@ -26,6 +26,27 @@ func getProperty<T>(_ object: AudioObjectID, _ selector: AudioObjectPropertySele
 
 guard #available(macOS 14.2, *) else { fail("需要 macOS 14.2 以上") }
 
+// 0. Permission to record system audio. Without it the tap silently delivers zeros, so ask first
+// (TCC is a private framework, but its preflight/request calls are the only way to know; the same
+// approach as Apple's own sample-code era tools). Results: 0 granted, 1 denied, 2 not asked yet.
+typealias PreflightFn = @convention(c) (CFString, CFDictionary?) -> Int
+typealias RequestFn = @convention(c) (CFString, CFDictionary?, @escaping @convention(block) (Bool) -> Void) -> Void
+if let tcc = dlopen("/System/Library/PrivateFrameworks/TCC.framework/Versions/A/TCC", RTLD_NOW),
+   let preflightSym = dlsym(tcc, "TCCAccessPreflight") {
+    let service = "kTCCServiceAudioCapture" as CFString
+    let state = unsafeBitCast(preflightSym, to: PreflightFn.self)(service, nil)
+    if state == 1 { fail("NO_PERMISSION") }
+    if state != 0, let requestSym = dlsym(tcc, "TCCAccessRequest") {
+        let done = DispatchSemaphore(value: 0)
+        var granted = false
+        unsafeBitCast(requestSym, to: RequestFn.self)(service, nil) { ok in
+            granted = ok
+            done.signal()
+        }
+        if done.wait(timeout: .now() + 120) == .timedOut || !granted { fail("NO_PERMISSION") }
+    }
+}
+
 // 1. A tap on everything the Mac plays (no process excluded), not muting it.
 let tapDescription = CATapDescription(stereoGlobalTapButExcludeProcesses: [])
 tapDescription.uuid = UUID()
@@ -44,9 +65,9 @@ if status != noErr { fail("無法讀取聲音格式", status) }
 var outputDevice = AudioObjectID(kAudioObjectUnknown)
 status = getProperty(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultSystemOutputDevice, &outputDevice)
 if status != noErr { fail("找不到播放裝置", status) }
-var outputUID: CFString = "" as CFString
-status = getProperty(outputDevice, kAudioDevicePropertyDeviceUID, &outputUID)
-if status != noErr { fail("無法讀取播放裝置", status) }
+var outputUIDRef: Unmanaged<CFString>?
+status = getProperty(outputDevice, kAudioDevicePropertyDeviceUID, &outputUIDRef)
+guard status == noErr, let outputUID = outputUIDRef?.takeRetainedValue() else { fail("無法讀取播放裝置", status) }
 
 let aggregate: [String: Any] = [
     kAudioAggregateDeviceNameKey: "Captions tap",

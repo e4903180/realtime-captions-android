@@ -140,6 +140,7 @@ class AzureSpeechEngine(
                 while (isActive) {
                     val n = it.read(chunk)
                     if (n < 0) break
+                    if (n == 0) continue
                     bytes.clear()
                     var sum = 0.0
                     for (i in 0 until n) {

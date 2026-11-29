@@ -238,6 +238,7 @@ class CaptionSession(private val scope: CoroutineScope = CoroutineScope(Supervis
     }
 
     companion object {
-        const val SYSTEM_SILENT_HINT = "沒有聽到說話聲：請確認影片正在播放、電腦沒有靜音"
+        val SYSTEM_SILENT_HINT = "沒有聽到說話聲：請確認影片正在播放、電腦沒有靜音" +
+            if (tw.captions.pc.audio.Platform.isMac) "，並在「系統設定 > 隱私權與安全性 > 螢幕與系統錄音」允許 Captions 錄製系統聲音" else ""
     }
 }

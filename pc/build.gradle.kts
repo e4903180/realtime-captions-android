@@ -114,6 +114,12 @@ compose.desktop {
 }
 
 afterEvaluate {
+    // Packaging drops the executable bit of app resources: put it back on the Mac helper.
+    tasks.matching { it.name == "createDistributable" || it.name == "createReleaseDistributable" }.configureEach {
+        doLast {
+            if (isMac) fileTree(layout.buildDirectory.dir("compose/binaries")) { include("**/captions-audio-tap") }.forEach { it.setExecutable(true, false) }
+        }
+    }
     tasks.matching { it.name in setOf("prepareAppResources", "run", "createDistributable", "packageDmg", "createReleaseDistributable", "packageReleaseDmg") }
         .configureEach { if (isMac) dependsOn(buildMacAudioTap) }
 }

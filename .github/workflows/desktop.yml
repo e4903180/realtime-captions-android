@@ -46,7 +46,7 @@ jobs:
           ./gradlew -PcoreOnly=true :pc:createDistributable
           app=pc/build/compose/binaries/main/app/Captions.app
           helper=$(find "$app" -name captions-audio-tap -type f | head -1)
-          test -n "$helper" && ls -l "$helper"
+          test -n "$helper" && test -x "$helper" && ls -l "$helper"
           # Ad-hoc signature: without a paid Apple account macOS still needs every binary signed.
           codesign --force --deep --sign - "$app"
           codesign --verify --deep --strict "$app"

@@ -15,7 +15,10 @@ const val SAMPLE_RATE = 16_000
 
 /** 16 kHz mono audio for the recognizer. */
 interface AudioSource : AutoCloseable {
-    /** Blocks until [buffer] is filled (or the source ends). Returns the number of samples, or -1 at the end. */
+    /**
+     * Blocks until [buffer] is filled, the source ends, or about 0.3 s passes without sound arriving.
+     * Returns the number of samples (0 when nothing arrived, so callers can check for stop), or -1 at the end.
+     */
     fun read(buffer: FloatArray): Int
 }
 
@@ -124,11 +127,15 @@ class AudioQueue(maxBufferedSec: Int = 30) {
 
     fun read(buffer: FloatArray): Int {
         var filled = 0
+        var waitedMs = 0
         while (filled < buffer.size) {
             val cur = current ?: run {
                 val next = queue.pollFirst(50, TimeUnit.MILLISECONDS)
                 if (next == null) {
                     if (ended) return if (filled > 0) filled else { failure?.let { throw it }; -1 }
+                    // Never hang: the caller gets control back to notice a stop.
+                    waitedMs += 50
+                    if (waitedMs >= 300) return filled
                     null
                 } else {
                     queued -= next.size
