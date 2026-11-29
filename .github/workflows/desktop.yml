@@ -7,8 +7,12 @@ on:
     paths: ["core/**", "pc/**", "buildSrc/**", ".github/workflows/desktop.yml", "settings.gradle.kts", "gradle.properties", "gradle/**"]
   pull_request:
     paths: ["core/**", "pc/**", "buildSrc/**", ".github/workflows/desktop.yml", "settings.gradle.kts", "gradle.properties", "gradle/**"]
-    tags: ["desktop-v*"]
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "To publish a GitHub Release, its tag (e.g. desktop-v1.0.0); empty builds only"
+        required: false
+        default: ""
 
 concurrency:
   group: desktop-${{ github.ref }}
@@ -66,9 +70,10 @@ jobs:
             pc/build/Captions-mac-arm64.dmg
           if-no-files-found: error
 
-  # A desktop-v* tag publishes the installers as a GitHub Release (only the installers, notes from pc/RELEASE_NOTES.md).
+  # Run by hand with a release_tag: publishes the installers as a GitHub Release (only the installers,
+  # notes from pc/RELEASE_NOTES.md), tagged on the commit that was built.
   release:
-    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
     needs: package
     runs-on: ubuntu-latest
     permissions:
@@ -84,5 +89,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           find dist -type f
-          gh release create "$GITHUB_REF_NAME" --title "電腦版 ${GITHUB_REF_NAME#desktop-}（Windows／Mac）" --notes-file pc/RELEASE_NOTES.md \
+          tag="${{ inputs.release_tag }}"
+          gh release create "$tag" --target "$GITHUB_SHA" --title "電腦版 ${tag#desktop-}（Windows／Mac）" --notes-file pc/RELEASE_NOTES.md \
             $(find dist -type f \( -name '*.msi' -o -name '*.zip' -o -name '*.dmg' \))
