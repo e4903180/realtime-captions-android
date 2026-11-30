@@ -6,7 +6,7 @@
 
 ## 需要
 
-- JDK 17 以上
+- JDK 17（建置用；比 17 新很多的 JDK，例如 25，Gradle 可能無法建置，請把 JAVA_HOME 指到 17）
 - ffmpeg（讀影片與 mp3／m4a 等；沒有 ffmpeg 只能讀 .wav）
 - 第一次會從 GitHub 下載離線模型約 170 MB（檢查 SHA-256），放在電腦版字幕的模型資料夾，或環境變數 `CAPTIONS_MODELS` 指定的位置
 
@@ -23,6 +23,8 @@ transcribe/run.sh 影片.mp4 --stdout --format txt   # 逐字稿也印到畫面
 Windows（PowerShell）：
 
 ```powershell
+# 建置要用 JDK 17：JAVA_HOME 指到其他版本（例如 Android Studio 帶的 JDK 25）會失敗
+$env:JAVA_HOME = "C:\Program Files\Microsoft\jdk-17.0.21.102-hotspot"
 .\gradlew.bat -PcoreOnly=true :transcribe:installDist
 transcribe\build\install\captions-transcribe\bin\captions-transcribe.bat 影片.mp4
 ```
