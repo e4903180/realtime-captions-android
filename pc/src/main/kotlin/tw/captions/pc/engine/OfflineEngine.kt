@@ -86,7 +86,8 @@ class OfflineEngine(
         }
     }.flowOn(Dispatchers.Default)
 
-    private class Asr(models: ModelStore, prefix: String, hotwords: List<String>) : StreamingAsr, AutoCloseable {
+    /** Also used by the file transcriber (transcribe/), which drives [StreamingPipeline] itself to know audio times. */
+    class Asr(models: ModelStore, prefix: String, hotwords: List<String>, numThreads: Int = 4) : StreamingAsr, AutoCloseable {
         private val boost = Hotwords.prepare(models, prefix, hotwords)
         private val recognizer: OnlineRecognizer
         private val stream: com.k2fsa.sherpa.onnx.OnlineStream
@@ -105,7 +106,8 @@ class OfflineEngine(
                                 .build(),
                         )
                         .setTokens(path("tokens.txt"))
-                        .setNumThreads(4)
+                        .setNumThreads(numThreads)
+                        .setDebug(false)
                         .apply { if (boost != null) setModelingUnit("bpe").setBpeVocab(boost.vocab.path) }
                         .build(),
                 )
@@ -141,7 +143,7 @@ class OfflineEngine(
     }
 
     /** Frame-level Silero speech probability; the pipeline does its own smoothing. */
-    private class SileroVad(models: ModelStore, private val threshold: Float = 0.65f) : VoiceActivityDetector, AutoCloseable {
+    class SileroVad(models: ModelStore, private val threshold: Float = 0.65f) : VoiceActivityDetector, AutoCloseable {
         private val vad = Vad(
             VadModelConfig.builder()
                 .setSileroVadModelConfig(
@@ -156,6 +158,7 @@ class OfflineEngine(
                 )
                 .setSampleRate(SAMPLE_RATE)
                 .setNumThreads(1)
+                .setDebug(false)
                 .build(),
         )
         private var pending = FloatArray(0)
@@ -183,9 +186,9 @@ class OfflineEngine(
         override fun close() = vad.release()
     }
 
-    private class Embedder(models: ModelStore) : SpeakerEmbedder, AutoCloseable {
+    class Embedder(models: ModelStore) : SpeakerEmbedder, AutoCloseable {
         private val extractor = SpeakerEmbeddingExtractor(
-            SpeakerEmbeddingExtractorConfig.builder().setModel(models.file("speaker.onnx").path).setNumThreads(1).build(),
+            SpeakerEmbeddingExtractorConfig.builder().setModel(models.file("speaker.onnx").path).setNumThreads(1).setDebug(false).build(),
         )
 
         override fun embed(samples: FloatArray): FloatArray {

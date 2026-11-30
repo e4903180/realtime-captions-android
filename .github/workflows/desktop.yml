@@ -4,9 +4,9 @@ name: Desktop
 on:
   push:
     branches: [main]
-    paths: ["core/**", "pc/**", "buildSrc/**", ".github/workflows/desktop.yml", "settings.gradle.kts", "gradle.properties", "gradle/**"]
+    paths: ["core/**", "pc/**", "transcribe/**", "buildSrc/**", ".github/workflows/desktop.yml", "settings.gradle.kts", "gradle.properties", "gradle/**"]
   pull_request:
-    paths: ["core/**", "pc/**", "buildSrc/**", ".github/workflows/desktop.yml", "settings.gradle.kts", "gradle.properties", "gradle/**"]
+    paths: ["core/**", "pc/**", "transcribe/**", "buildSrc/**", ".github/workflows/desktop.yml", "settings.gradle.kts", "gradle.properties", "gradle/**"]
   workflow_dispatch:
     inputs:
       release_tag:
@@ -38,7 +38,7 @@ jobs:
           path: ~/.cache/realtime-captions
           key: sherpa-downloads-${{ runner.os }}-${{ hashFiles('buildSrc/src/**', 'buildSrc/build.gradle.kts') }}
       - name: Test
-        run: ./gradlew -PcoreOnly=true :pc:test
+        run: ./gradlew -PcoreOnly=true :pc:test :transcribe:test :transcribe:installDist
       - name: Package (Windows)
         if: runner.os == 'Windows'
         shell: pwsh

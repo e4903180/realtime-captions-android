@@ -1,0 +1,10 @@
+// Only for run.sh: when Maven Central answers 404 at random (some cloud networks), fetch the same
+// files from Google's copy of Maven Central instead.
+def mirror = "https://maven-central.storage-download.googleapis.com/maven2/"
+def fix = { repos ->
+  repos.configureEach { r ->
+    if (r instanceof MavenArtifactRepository && r.url.toString().contains("repo.maven.apache.org")) r.url = mirror
+  }
+}
+beforeSettings { s -> fix(s.pluginManagement.repositories); fix(s.dependencyResolutionManagement.repositories) }
+allprojects { fix(repositories); fix(buildscript.repositories) }

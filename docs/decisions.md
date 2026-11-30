@@ -447,3 +447,18 @@
 - **其他選項：** 延遲過大時自動改離線（tony 不要）；把字幕內容一起記（較好對照，但紀錄會含對話內容，不採用）；自動上傳到伺服器（需要後端與同意流程，不採用）。
 - **補充（模擬器實測後）：** 進行中的字之後才來的「定稿」不算慢：它的延遲主要是 Azure 等說話者停下來（還會把兩句併成一行，實測一筆 4.6 秒），不是網路或手機。定稿照樣寫進檔案，分析工具另外列出。離線引擎只量得到手機排隊的時間，畫面上會註明。
 - **後果：** Android 多一個「網路狀態」權限（只讀 Wi-Fi／行動網路），加了 FileProvider 讓分享檔案給其他 App。Azure 的 `resultEndSec` 是 Azure 認為這段文字結束的位置，模型本身的前看延遲（約 0.3 秒）也算在「送出後」。離線引擎只能量到手機排隊的部分。
+
+## ADR-047 影片／音檔轉逐字稿的指令列工具
+
+- **日期：** 2026-11-30
+- **背景：** tony 想讓其他 Claude 工作階段遇到沒有字幕的影片時，能用本專案的辨識產生逐字稿再讀。App 和電腦版都是即時對著聲音出字，其他工作階段沒辦法呼叫。
+- **決定：**
+  - 新模組 `transcribe/`：指令列工具 `captions-transcribe`，輸入任何影片／音檔（ffmpeg 轉成 16 kHz 單聲道），輸出 `.txt`（`[時間] 說話者：文字`）、`.srt`、可選 `.json`。Linux、Windows、Mac 都能跑，不需要畫面，不播放聲音。
+  - 重用電腦版（`pc/`）的引擎原始碼：`OfflineEngine` 的 `Asr`／`SileroVad`／`Embedder` 改成公開類別，`ModelStore`、`Hotwords`、`OpenCcTaiwan`、`AzureEngine` 不改。`transcribe` 直接編譯 `pc/` 的這些原始檔，不依賴 `pc` 模組，因為 `pc` 帶的 Compose 需要 Google Maven（雲端容器常常連不到）。`Audio.kt` 裡跟擷取無關的 `SAMPLE_RATE`、`AudioSource`、`Resampler` 搬到 `AudioBasics.kt`。
+  - 辨識流程用共用核心的 `StreamingPipeline`、`TextProcessor`（台灣用語）、`SpeakerRecluster`／`SpeakerPolicy.REGROUP_THRESHOLD`（指定人數時），和 App 的接行規則（同一人 1.5 秒內接成一行，空白分隔，ADR-041）。時間取自聲音位置（人聲偵測的開始與結束），不是時鐘。
+  - 和 App 不同的地方（沒有人在等第一個字）：用 **X-ASR 480 ms**（準確度相同，單核心快約 1.8 倍）；句子結束後補 **1 秒**靜音（App 是 0.4 秒；480 ms 模型會把句尾「了」切成另一行，0.8～1.5 秒都正常）；檔案超過 4 分鐘就在安靜處切段，**每段一個核心同時辨識**，各段的說話者用平均聲紋再以 0.5 門檻合併（和即時分組同一個門檻）。
+  - Azure：`--engine azure`，金鑰只從環境變數 `AZURE_SPEECH_KEY` 讀，不存檔、不進 repo；和 App 相同的 zh-TW、不遮蔽髒話、自訂詞彙。
+  - 給其他工作階段用的 skill 說明何時用、怎麼裝、怎麼呼叫、輸出格式。
+- **其他選項：** Python 版（pip 的 sherpa-onnx，裝得快，但要重寫分人與文字整理，結果會和 App 不一樣）；依賴 `pc` 模組（雲端容器抓不到 Compose 的 androidx 套件）；Azure 批次轉錄 API（較適合長檔，但要儲存體帳號，先用 App 已驗證過的即時轉錄）。
+- **後果：** 雲端容器 4 核心 19 倍速（11 分半 36 秒）。第一次使用要建置（1～3 分鐘）和下載約 170 MB 模型。目前只有原始碼，沒有預先編好的下載檔；之後可以在 GitHub Releases 放打包好的版本，省掉建置（公開發布需 tony 確認）。
+
