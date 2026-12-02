@@ -811,7 +811,9 @@ class CaptionViewModel(app: Application) : AndroidViewModel(app) {
         self = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
                 var lastLevelAt = 0L
-                engine.transcribe(RecognitionConfig(languageTag = "zh-TW", hotwords = _ui.value.vocabulary)).collect { event ->
+                // Names from 認得的人 are favoured too (ADR-048).
+                val words = tw.captions.core.Hotwords.withPeople(_ui.value.vocabulary, registry.people.map { it.name })
+                engine.transcribe(RecognitionConfig(languageTag = "zh-TW", hotwords = words)).collect { event ->
                     if (event is tw.captions.core.TranscriptEvent.AudioLevel) {
                         // Arrives 50 times a second; the meter needs far fewer screen updates.
                         val state = assembler.onEvent(event)

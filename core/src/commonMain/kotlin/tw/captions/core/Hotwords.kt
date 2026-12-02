@@ -20,6 +20,15 @@ object Hotwords {
     fun parse(text: String): List<String> =
         text.split('\n', ',', '，', '、').map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(MAX_WORDS)
 
+    /**
+     * The words to favour: the user's own vocabulary, then the names they gave people in 認得的人
+     * (ADR-048), so "小美" comes out as the name and not as "小妹". Only names with at least two
+     * Chinese characters are added: single letters or Latin nicknames gain nothing from a boost
+     * and could pull other words towards them. No repeats, at most [MAX_WORDS].
+     */
+    fun withPeople(vocabulary: List<String>, people: List<String>): List<String> =
+        (vocabulary + people.map { it.trim() }.filter { n -> n.count { isHan(it) } >= 2 }).distinct().take(MAX_WORDS)
+
     /** Hotwords file lines: each word in Simplified, characters spaced out. Empty when there are no words. */
     fun lines(words: List<String>, simplifier: OpenCcSimplifier): List<String> =
         words.map { it.trim() }.filter { it.isNotEmpty() }.map { spaceCjk(simplifier.convert(it)) }.distinct()

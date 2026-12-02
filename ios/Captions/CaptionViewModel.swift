@@ -38,6 +38,11 @@ final class CaptionViewModel: ObservableObject {
     @Published private(set) var vocabulary: [String] = Hotwords.shared.parse(text: UserDefaults.standard.string(forKey: "vocabulary") ?? "")
 
     /// One word per line (commas also split).
+    /** The user's vocabulary plus the names in 認得的人 (ADR-048). */
+    private var hotwordsWithPeople: [String] {
+        Hotwords.shared.withPeople(vocabulary: vocabulary, people: VoiceStore.shared.registry.people.map { $0.name })
+    }
+
     func setVocabulary(_ text: String) {
         vocabulary = Hotwords.shared.parse(text: text)
         UserDefaults.standard.set(vocabulary.joined(separator: "\n"), forKey: "vocabulary")
@@ -190,7 +195,7 @@ final class CaptionViewModel: ObservableObject {
                 }
                 let azure = AzureEngine(key: key, region: AzureEngine.savedRegion)
                 azure.speakers = speakersOn
-                azure.phrases = vocabulary
+                azure.phrases = hotwordsWithPeople
                 engine = azure
             } else {
                 if !models.isReady { try await models.download() }
@@ -198,7 +203,7 @@ final class CaptionViewModel: ObservableObject {
                 let wantSpeakers = speakersOn
                 let wantBackground = effectiveBackground != .off
                 assembler.backgroundMode = IosBridgeKt.backgroundModeOf(name: effectiveBackground.rawValue)
-                let wantHotwords = vocabulary
+                let wantHotwords = hotwordsWithPeople
                 if offline == nil || offline?.hasSecondPass != wantSecond || offline?.hasSpeakers != wantSpeakers || offline?.backgroundFilter != wantBackground || offline?.hotwords != wantHotwords {
                     let files = models.files
                     let second = wantSecond ? secondPassStore.directory : nil
