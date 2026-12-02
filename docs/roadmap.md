@@ -46,6 +46,9 @@
   - Android 摺疊機真機首次實測（Azure）；延遲紀錄（ADR-046）
   - 文件：[專案報告](report.md)、[整體架構](architecture.md)、[延遲的架構與分析評價](latency-analysis.md)、[測試結果總覽](test-results.md)
 
+- 2026-12-02：
+  - 雙軌模式：離線先出字、Azure 定稿後換字，說話者沿用離線（ADR-048），Android 與 iPhone 都有
+
 ## 接下來（依優先順序）
 
 1. **Android 實機驗證（OPPO Find N6）**（2026-11-29 已在真機跑過 Azure，沒有閃退；離線引擎的延遲與耗電還沒量）

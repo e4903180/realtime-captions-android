@@ -38,7 +38,15 @@ object EngineCatalog {
             "台灣腔最準（錯字率約 5%），約 1.3 秒出字，會標示說話者。需要網路和你自己的 Azure 金鑰，按使用時間計費。",
             offline = false, paid = true, speakerTags = true, needsKey = true,
         ),
+        EngineInfo(
+            DUAL_ID, "雙軌：離線＋Azure",
+            "手機先出字（約 1 秒），Azure 聽完整句後換成較準的字，說話者用離線的 A／B／C。需要離線模型、網路和 Azure 金鑰，按使用時間計費；斷線或超過上限時只用離線。",
+            offline = false, paid = true, speakerTags = true, needsKey = true,
+        ),
     )
+
+    /** 雙軌 (ADR-048): the offline engine on screen, Azure replacing finished lines. */
+    const val DUAL_ID = "dual-azure"
 
     fun byId(id: String): EngineInfo? = ALL.firstOrNull { it.id == id }
 

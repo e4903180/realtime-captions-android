@@ -89,7 +89,13 @@ final class AzureEngine: CaptionEngine {
         }
         transcriber.addTranscribedEventHandler { _, e in
             guard let text = e.result?.text, !text.isEmpty else { return }
-            onEvents([timed(IosBridgeKt.finalEvent(text: text, speakerIndex: speakers ? Self.speakerIndex(e.result?.speakerId) : -1), e.result?.offset, e.result?.duration)])
+            var event = timed(IosBridgeKt.finalEvent(text: text, speakerIndex: speakers ? Self.speakerIndex(e.result?.speakerId) : -1), e.result?.offset, e.result?.duration)
+            // Where the sentence was said, for 雙軌 (ADR-048): offset and duration in 100 ns ticks.
+            if let offset = e.result?.offset, let duration = e.result?.duration {
+                let start = Double(offset) / 10_000_000
+                event = IosBridgeKt.withSpan(event: event, startSec: start, endSec: start + Double(duration) / 10_000_000)
+            }
+            onEvents([event])
         }
         transcriber.addCanceledEventHandler { _, e in
             let message: String?

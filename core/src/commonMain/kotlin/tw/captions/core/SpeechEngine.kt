@@ -65,6 +65,8 @@ sealed interface TranscriptEvent {
         val voice: FloatArray? = null,
         /** How far behind the audio this text is, for the latency log (ADR-046). */
         val timing: CaptionTiming? = null,
+        /** Where in the audio this line was said, when the engine knows; lines up the two tracks of 雙軌 ([DualTrack]). */
+        val span: AudioSpan? = null,
     ) : TranscriptEvent
 
     data class Error(val message: String, val recoverable: Boolean) : TranscriptEvent
@@ -80,4 +82,9 @@ sealed interface TranscriptEvent {
 @JvmInline
 value class SpeakerId(val index: Int) {
     val label: String get() = if (index in 0..25) ('A' + index).toString() else "S${index + 1}"
+}
+
+/** A stretch of audio, in seconds from the start of listening (16 kHz samples / 16 000). */
+data class AudioSpan(val startSec: Double, val endSec: Double) {
+    val durationSec: Double get() = endSec - startSec
 }

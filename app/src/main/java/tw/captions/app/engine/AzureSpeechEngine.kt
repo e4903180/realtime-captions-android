@@ -109,6 +109,13 @@ class AzureSpeechEngine(
             return tw.captions.core.CaptionTiming(sentSamples.get() / SAMPLE_RATE.toDouble(), end, buffered?.bufferedSec ?: 0.0)
         }
 
+        // Where the sentence was said, for matching it with the offline engine's lines (雙軌, ADR-048).
+        fun span(offset: java.math.BigInteger?, duration: java.math.BigInteger?): tw.captions.core.AudioSpan? {
+            if (offset == null || duration == null) return null
+            val start = offset.toLong() / 10_000_000.0
+            return tw.captions.core.AudioSpan(start, start + duration.toLong() / 10_000_000.0)
+        }
+
         val withSpeakers = speakersOn()
         fun speaker(id: String?): SpeakerId? = if (!withSpeakers) null else id?.substringAfter("Guest-", "")?.toIntOrNull()?.let { SpeakerId(it - 1) }
 
@@ -116,7 +123,9 @@ class AzureSpeechEngine(
             e.result.text?.takeIf { it.isNotBlank() }?.let { trySend(TranscriptEvent.Partial(it, speaker(e.result.speakerId), timing = timing(e.result.offset, e.result.duration))) }
         }
         transcriber.transcribed.addEventListener { _, e ->
-            e.result.text?.takeIf { it.isNotBlank() }?.let { trySend(TranscriptEvent.Final(it, speaker(e.result.speakerId), timing = timing(e.result.offset, e.result.duration))) }
+            e.result.text?.takeIf { it.isNotBlank() }?.let {
+                trySend(TranscriptEvent.Final(it, speaker(e.result.speakerId), timing = timing(e.result.offset, e.result.duration), span = span(e.result.offset, e.result.duration)))
+            }
         }
         transcriber.canceled.addEventListener { _, e ->
             Log.w(TAG, "canceled: ${e.reason} ${e.errorCode}")

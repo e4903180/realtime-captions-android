@@ -34,6 +34,7 @@
 | `VoiceRegistry` | 認得的人：長按字幕命名後，存下聲紋，之後自動顯示名字。聲紋只存在裝置上（ADR-022）。 |
 | `Transcript` | 每次開始到停止自動存一份逐字稿，可匯出 .txt、.srt（ADR-029）。 |
 | `CloudUsage` | 雲端用量和每月費用上限（ADR-028、030）。 |
+| `DualTrack` | 雙軌：畫面先出離線的字，Azure 同一段聲音定稿後依聲音位置把那幾行換成 Azure 的字，說話者字母不變（ADR-048）。 |
 | `Latency` | 延遲紀錄：每段字幕比說話慢了幾秒、卡在哪裡，存成 CSV（ADR-046）。 |
 | `Proofreading` | AI 校稿（選用，使用者自己的 Claude 金鑰，ADR-026）。 |
 

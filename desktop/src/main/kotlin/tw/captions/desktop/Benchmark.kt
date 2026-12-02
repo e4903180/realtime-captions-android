@@ -47,6 +47,10 @@ fun main(args: Array<String>) {
         File(opt("--out") ?: "build/report/xasr.json").writeText(arr.toString(1), Charsets.UTF_8)
         return
     }
+    opt("--dual")?.let { finals ->
+        dualTrackBenchmark(modelsDir, File(finals), File(opt("--out") ?: "docs/benchmark-dual.md"))
+        return
+    }
     if ("--voice-sweep" in opts) {
         voiceSweep(modelsDir, File(opt("--noise") ?: "datasets/noise_bench"), File(opt("--out") ?: "docs/benchmark-voices.md"))
         return

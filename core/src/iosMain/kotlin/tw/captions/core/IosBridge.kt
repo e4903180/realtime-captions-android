@@ -105,6 +105,13 @@ fun withTiming(event: TranscriptEvent, sentSec: Double, resultEndSec: Double, ba
 }
 
 /** Latency log of one session; Swift appends [LatencyRecorder.header] and then [latencyLine] for each caption. */
+/** The same finished line with where it was said in the audio (seconds), for 雙軌 (ADR-048). */
+fun withSpan(event: TranscriptEvent, startSec: Double, endSec: Double): TranscriptEvent =
+    if (event is TranscriptEvent.Final) event.copy(span = AudioSpan(startSec, maxOf(startSec, endSec))) else event
+
+/** 雙軌 (ADR-048) on the iPhone's caption assembler. */
+fun createDualTrack(assembler: CaptionAssembler): DualTrack = DualTrack(assembler)
+
 fun createLatencyRecorder(startedAtMs: Long, info: Map<String, String>): LatencyRecorder = LatencyRecorder(startedAtMs, info)
 
 /** The CSV line for [event], or null when it is not a caption with timing. */

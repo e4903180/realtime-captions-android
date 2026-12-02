@@ -264,6 +264,9 @@ struct CaptionView: View {
             if let hint = model.hint {
                 Text(hint).font(.system(size: 18)).foregroundColor(stableColor)
             }
+            if let notice = model.cloudNotice {
+                Text(notice).font(.system(size: 16)).foregroundColor(.orange)
+            }
             if proofreadOn, let notice = model.proofreadNotice {
                 Text(notice).font(.system(size: 16)).foregroundColor(stableColor.opacity(0.8))
             }

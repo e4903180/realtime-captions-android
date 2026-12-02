@@ -125,14 +125,26 @@ class CaptionViewModel(app: Application) : AndroidViewModel(app) {
     private val clusterer = tw.captions.core.SpeakerClusterer()
 
     val engines: List<SpeechEngine> = listOf(
-        SherpaOnnxEngine(models, openInput = { debugWav?.let { WavFileInput(it) } ?: openMic() }, variant = SherpaOnnxEngine.Variant.X160, registry = registry, speakersOn = { _ui.value.speakersOn }, clusterer = clusterer, focusOn = { _ui.value.backgroundMode != tw.captions.core.BackgroundMode.OFF }),
-        SherpaOnnxEngine(models, openInput = { debugWav?.let { WavFileInput(it) } ?: openMic() }, variant = SherpaOnnxEngine.Variant.X480, registry = registry, speakersOn = { _ui.value.speakersOn }, clusterer = clusterer, focusOn = { _ui.value.backgroundMode != tw.captions.core.BackgroundMode.OFF }),
+        SherpaOnnxEngine(models, openInput = ::openInput, variant = SherpaOnnxEngine.Variant.X160, registry = registry, speakersOn = { _ui.value.speakersOn }, clusterer = clusterer, focusOn = { _ui.value.backgroundMode != tw.captions.core.BackgroundMode.OFF }),
+        SherpaOnnxEngine(models, openInput = ::openInput, variant = SherpaOnnxEngine.Variant.X480, registry = registry, speakersOn = { _ui.value.speakersOn }, clusterer = clusterer, focusOn = { _ui.value.backgroundMode != tw.captions.core.BackgroundMode.OFF }),
         AzureSpeechEngine(
             credentials = { vault.get(KeyVault.AZURE_KEY)?.let { it to (vault.getPlain(KeyVault.AZURE_REGION) ?: "eastasia") } },
-            openInput = { debugWav?.let { WavFileInput(it) } ?: openMic() },
-            speakersOn = { _ui.value.speakersOn },
+            openInput = ::openInput,
+            // 雙軌 uses the offline engine's letters; Azure's own labels would only be thrown away.
+            speakersOn = { _ui.value.speakersOn && _ui.value.engineId != EngineCatalog.DUAL_ID },
         ),
     )
+
+    /** While 雙軌 runs, both engines read the same microphone through this (ADR-048). */
+    @Volatile private var fanout: tw.captions.app.engine.AudioFanout? = null
+
+    private fun openInput(): tw.captions.app.engine.AudioInput =
+        fanout?.branch() ?: debugWav?.let { WavFileInput(it) } ?: openMic()
+
+    /** 雙軌 of the running session: offline lines replaced by Azure's text (ADR-048). */
+    private var dualTrack: tw.captions.core.DualTrack? = null
+    private var cloudJob: Job? = null
+    private val isDual get() = _ui.value.engineId == EngineCatalog.DUAL_ID
 
     private val vault = KeyVault(app)
 
@@ -190,7 +202,7 @@ class CaptionViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(debugWav = file?.name?.takeIf { showBanner }) }
     }
     private val _ui = MutableStateFlow(
-        UiState(engineId = prefs.getString("engine", null)?.takeIf { id -> engines.any { it.id == id } } ?: EngineCatalog.DEFAULT_ID),
+        UiState(engineId = prefs.getString("engine", null)?.takeIf { id -> EngineCatalog.byId(id) != null } ?: EngineCatalog.DEFAULT_ID),
     )
     val ui: StateFlow<UiState> = _ui.asStateFlow()
 
@@ -429,7 +441,9 @@ class CaptionViewModel(app: Application) : AndroidViewModel(app) {
         val next = _ui.value.usage.add(today, sec.toDouble())
         usageStore.save(next)
         _ui.update { it.copy(usage = next, today = today) }
-        if (job != null && isPaid(_ui.value.engineId) && limitReached()) switchToOfflineForLimit()
+        if (job != null && isPaid(_ui.value.engineId) && limitReached()) {
+            if (isDual) stopCloudTrack(null) else switchToOfflineForLimit()
+        }
     }
 
     /** The user chose to keep using the cloud past the limit; holds until they press stop. */
@@ -473,7 +487,8 @@ class CaptionViewModel(app: Application) : AndroidViewModel(app) {
     fun continueCloudAnyway() {
         limitOverridden = true
         _ui.update { it.copy(usageLimitHit = false, limitNeedsOfflineModels = false) }
-        selectEngine(AzureSpeechEngine.ID)
+        // 雙軌 starts again with the cloud track; otherwise back to the Azure engine.
+        selectEngine(if (isDual) EngineCatalog.DUAL_ID else AzureSpeechEngine.ID)
         if (job == null) start()
     }
 
@@ -484,7 +499,7 @@ class CaptionViewModel(app: Application) : AndroidViewModel(app) {
         // The next start plays the debug wav from the beginning (an engine switch continues it).
         WavFileInput.rewindAll()
         if (_ui.value.cloudNotice != null) {
-            val saved = prefs.getString("engine", null)?.takeIf { id -> engines.any { it.id == id } } ?: EngineCatalog.DEFAULT_ID
+            val saved = prefs.getString("engine", null)?.takeIf { id -> EngineCatalog.byId(id) != null } ?: EngineCatalog.DEFAULT_ID
             _ui.update { it.copy(engineId = saved, cloudNotice = null) }
         }
     }
@@ -729,7 +744,7 @@ class CaptionViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun removeAzure() {
-        if (_ui.value.engineId == AzureSpeechEngine.ID) stop()
+        if (_ui.value.engineId == AzureSpeechEngine.ID || isDual) stop()
         vault.remove(KeyVault.AZURE_KEY)
         _ui.update { it.copy(cloudTestMessage = null) }
         refreshKeys()
@@ -779,22 +794,35 @@ class CaptionViewModel(app: Application) : AndroidViewModel(app) {
 
     fun start() {
         if (job?.isActive == true) return
-        val engine = engines.first { it.id == _ui.value.engineId }
+        val chosen = _ui.value.engineId
+        val dual = chosen == EngineCatalog.DUAL_ID
+        // 雙軌: the offline engine is what the screen shows; Azure runs next to it.
+        val engine = engines.first { it.id == if (dual) EngineCatalog.DEFAULT_ID else chosen }
         if (engine is SherpaOnnxEngine && !models.isInstalled(engine.packs)) {
             download(engine.id, startAfter = true)
             return
         }
-        if (isPaid(engine.id) && limitReached()) {
+        // Over the monthly limit, 雙軌 simply runs without the cloud (and says so).
+        val overLimit = isPaid(chosen) && limitReached()
+        if (overLimit && !dual) {
             switchToOfflineForLimit()
             return
         }
+        val cloud = if (dual && !overLimit) engines.first { it.id == AzureSpeechEngine.ID } else null
+        if (dual && overLimit) {
+            vibrate()
+            _ui.update { it.copy(usageLimitHit = true, limitNeedsOfflineModels = false) }
+        }
+        fanout?.close()
+        fanout = if (cloud != null) tw.captions.app.engine.AudioFanout({ debugWav?.let { WavFileInput(it) } ?: openMic() }) else null
+        dualTrack = if (dual) tw.captions.core.DualTrack(assembler).also { if (cloud == null) it.cloudStopped() } else null
         _ui.update { it.copy(running = true, idlePaused = false, captions = it.captions.copy(error = null)) }
         sessionActive = true
-        beginTranscript(engine.id)
-        latency.begin(latencyInfo(engine.id))
+        beginTranscript(chosen)
+        latency.begin(latencyInfo(chosen))
         watchIdle()
         if (debugWav == null) watchMic(true)
-        if (EngineCatalog.byId(engine.id)?.paid == true) {
+        if (isPaid(engine.id) || cloud != null) {
             cloudTimer?.cancel()
             cloudTimer = viewModelScope.launch {
                 var sec = 0
@@ -811,6 +839,7 @@ class CaptionViewModel(app: Application) : AndroidViewModel(app) {
         self = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
                 var lastLevelAt = 0L
+                if (cloud != null) cloudJob = launch { runCloudTrack(cloud) }
                 engine.transcribe(RecognitionConfig(languageTag = "zh-TW", hotwords = _ui.value.vocabulary)).collect { event ->
                     if (event is tw.captions.core.TranscriptEvent.AudioLevel) {
                         // Arrives 50 times a second; the meter needs far fewer screen updates.
@@ -831,7 +860,7 @@ class CaptionViewModel(app: Application) : AndroidViewModel(app) {
                         viewModelScope.launch { switchToOfflineForOutage(event.message) }
                         return@collect
                     }
-                    var captions = assembler.onEvent(event)
+                    var captions = dualTrack?.onOffline(event) ?: assembler.onEvent(event)
                     // Speaker letters after each finished line (ADR-039): 自動 keeps the live letters;
                     // with a number of people the lines are regrouped and the live grouping follows.
                     if (event is tw.captions.core.TranscriptEvent.Final && _ui.value.speakersOn) {
@@ -843,6 +872,11 @@ class CaptionViewModel(app: Application) : AndroidViewModel(app) {
                         recordLines()
                         scheduleProofreading()
                     }
+                }
+                // The input ended (a wav file): give the cloud a moment for its last sentences.
+                cloudJob?.let { c ->
+                    kotlinx.coroutines.withTimeoutOrNull(5000) { c.join() }
+                    c.cancel()
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -863,6 +897,53 @@ class CaptionViewModel(app: Application) : AndroidViewModel(app) {
         self.start()
     }
 
+    /**
+     * The cloud half of 雙軌 (ADR-048): Azure hears the same audio and its finished sentences
+     * replace the offline lines. Only text is used; partial results and speaker labels are not.
+     */
+    private suspend fun runCloudTrack(cloud: SpeechEngine) {
+        try {
+            cloud.transcribe(RecognitionConfig(languageTag = "zh-TW", hotwords = _ui.value.vocabulary)).collect { event ->
+                when (event) {
+                    is tw.captions.core.TranscriptEvent.Final -> dualTrack?.onCloud(event)?.let { captions ->
+                        _ui.update { it.copy(captions = captions) }
+                        recordLines()
+                    }
+                    is tw.captions.core.TranscriptEvent.Error -> if (!event.recoverable) {
+                        stopCloudTrack(event.message)
+                        return@collect
+                    }
+                    else -> Unit
+                }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e("Captions", "cloud track failed", e)
+            stopCloudTrack("雲端辨識發生錯誤")
+        }
+    }
+
+    /**
+     * 雙軌 continues with the offline engine alone: the cloud failed ([reason]) or this month's
+     * limit was reached (null). Billing stops with it; the next start tries the cloud again.
+     */
+    private fun stopCloudTrack(reason: String?) {
+        val track = dualTrack ?: return
+        if (!track.cloudActive) return
+        track.cloudStopped()
+        cloudJob?.cancel()
+        cloudJob = null
+        cloudTimer?.cancel()
+        cloudTimer = null
+        flushUsage()
+        vibrate()
+        _ui.update {
+            if (reason == null) it.copy(cloudSeconds = null, usageLimitHit = true, limitNeedsOfflineModels = false)
+            else it.copy(cloudSeconds = null, cloudNotice = "$reason。這次先只用離線辨識，按停止再開始會重新連雲端。")
+        }
+    }
+
     private var download: Job? = null
 
     /** Downloads the models of an offline engine; starts captions afterwards if [startAfter]. */
@@ -875,7 +956,7 @@ class CaptionViewModel(app: Application) : AndroidViewModel(app) {
                 models.ensure(engine.packs) { p -> _ui.update { it.copy(modelDownload = p) } }
                 _ui.update { it.copy(modelDownload = null, downloadingEngine = null) }
                 refreshInstalled()
-                if (startAfter && _ui.value.engineId == engineId) start()
+                if (startAfter && (_ui.value.engineId == engineId || (isDual && engineId == EngineCatalog.DEFAULT_ID))) start()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 _ui.update { it.copy(modelDownload = null, downloadingEngine = null) }
                 throw e
@@ -939,6 +1020,10 @@ class CaptionViewModel(app: Application) : AndroidViewModel(app) {
     private var sessionActive = false
 
     private fun markStopped() {
+        cloudJob?.cancel()
+        cloudJob = null
+        fanout?.close()
+        fanout = null
         cloudTimer?.cancel()
         idleTimer?.cancel()
         watchMic(false)
@@ -955,6 +1040,7 @@ class CaptionViewModel(app: Application) : AndroidViewModel(app) {
     fun clear() {
         latency.newLine()
         assembler.reset()
+        dualTrack?.linesCleared()
         reviewed.clear()
         proofTimer?.cancel()
         clusterer.replaceProfiles(emptyMap())
