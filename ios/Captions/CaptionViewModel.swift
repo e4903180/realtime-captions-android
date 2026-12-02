@@ -28,6 +28,8 @@ final class CaptionViewModel: ObservableObject {
     @Published private(set) var error: String?
     /// A passing note about AI proof-reading (shown in yellow, only while it is switched on).
     @Published private(set) var proofreadNotice: String?
+    /// 雙軌 lost the cloud this session (no network, Azure refused…): captions go on offline only.
+    @Published private(set) var cloudNotice: String?
     @Published private(set) var running = false
     @Published private(set) var preparing = false
     @Published var fontSize: Double = UserDefaults.standard.object(forKey: "fontSize") as? Double ?? 34 {
@@ -101,6 +103,8 @@ final class CaptionViewModel: ObservableObject {
     private let assembler = IosBridgeKt.createCaptionAssembler(converter: TaiwanChinese.makeConverter())
     private var offline: OfflineEngine?
     private var engine: CaptionEngine?
+    /// 雙軌 of the running session (ADR-048): offline lines replaced by Azure's text.
+    private var dualTrack: DualTrack?
     private let audio = AudioCapture()
     /// The monthly cloud limit was passed (ADR-030): the view asks whether to keep using the cloud.
     @Published var budgetAlert: String?
@@ -124,6 +128,8 @@ final class CaptionViewModel: ObservableObject {
     private enum Delivery {
         case events([TranscriptEvent])
         case revision(Int, String)
+        /// What Azure hands back while 雙軌 runs.
+        case cloud([TranscriptEvent])
     }
     private typealias Tagged = (session: Int, delivery: Delivery)
 
@@ -142,6 +148,7 @@ final class CaptionViewModel: ObservableObject {
                 switch item.delivery {
                 case .events(let events): self.handle(events)
                 case .revision(let n, let text): self.revise(n, text)
+                case .cloud(let events): self.handleCloud(events)
                 }
             }
         }
@@ -175,26 +182,35 @@ final class CaptionViewModel: ObservableObject {
         var begun: CaptionEngine?
         do {
             let engine: CaptionEngine
-            var useCloud = engineId == EngineInfo.azureId
+            let dualMode = engineId == EngineInfo.dualId
+            var useCloud = engineId == EngineInfo.azureId || dualMode
+            dualTrack = nil
+            cloudNotice = nil
             if useCloud, budgetBlocked {
                 useCloud = false
                 budgetFallback = true
                 budgetAsked = true
                 budgetAlert = Self.budgetMessage(switched: true)
             }
+            var azure: AzureEngine?
             if useCloud {
                 guard let key = KeyVault.get(KeyVault.azureKey) else {
                     error = "請先在「雲端服務設定」填入 Azure 金鑰"
                     showCloudSettings = true
                     return
                 }
-                let azure = AzureEngine(key: key, region: AzureEngine.savedRegion)
-                azure.speakers = speakersOn
-                azure.phrases = vocabulary
+                let a = AzureEngine(key: key, region: AzureEngine.savedRegion)
+                // 雙軌 uses the offline engine's letters; Azure's own labels would only be thrown away.
+                a.speakers = speakersOn && !dualMode
+                a.phrases = vocabulary
+                azure = a
+            }
+            if let azure, !dualMode {
                 engine = azure
             } else {
                 if !models.isReady { try await models.download() }
-                let wantSecond = SecondPassModel.isEnabled && SecondPassModel.available && secondPassStore.isReady
+                // The second pass and 雙軌 would both rewrite the same lines: 雙軌 wins.
+                let wantSecond = SecondPassModel.isEnabled && SecondPassModel.available && secondPassStore.isReady && !dualMode
                 let wantSpeakers = speakersOn
                 let wantBackground = effectiveBackground != .off
                 assembler.backgroundMode = IosBridgeKt.backgroundModeOf(name: effectiveBackground.rawValue)
@@ -211,7 +227,12 @@ final class CaptionViewModel: ObservableObject {
                 offline.onRevision = { [deliveries, session] n, text in
                     deliveries.yield((session: session, delivery: .revision(n, text)))
                 }
-                engine = offline
+                if let azure, dualMode {
+                    engine = DualEngine(offline: offline, cloud: azure, onCloudEvents: Self.cloudHandler(deliveries, session: session))
+                    dualTrack = IosBridgeKt.createDualTrack(assembler: assembler)
+                } else {
+                    engine = offline
+                }
             }
             finalSeqs.removeAll()
             pendingRevisions.removeAll()
@@ -221,7 +242,7 @@ final class CaptionViewModel: ObservableObject {
             recorder = TranscriptStore.isEnabled ? TranscriptRecorder(engine: EngineInfo.byId(engineId).name, existing: lines) : nil
             try engine.begin(onEvents: deliver)
             begun = engine
-            LatencyStore.shared.begin(info: LatencyStore.info(engine: useCloud ? EngineInfo.azureId : EngineInfo.offlineId, speakers: speakersOn, tvMode: tvMode))
+            LatencyStore.shared.begin(info: LatencyStore.info(engine: dualTrack != nil ? EngineInfo.dualId : useCloud ? EngineInfo.azureId : EngineInfo.offlineId, speakers: speakersOn, tvMode: tvMode))
             try audio.start(onSamples: Self.audioHandler(engine: engine, deliver: deliver))
             self.engine = engine
             running = true
@@ -240,10 +261,16 @@ final class CaptionViewModel: ObservableObject {
     private func checkBudget() {
         guard running, budgetBlocked, !budgetAsked else { return }
         let onCloud = engineId == EngineInfo.azureId && !budgetFallback
-        guard onCloud || Proofreader.isActive else { return }
+        let onDual = dualTrack?.cloudActive == true
+        guard onCloud || onDual || Proofreader.isActive else { return }
         proofreadTimer?.cancel()
         budgetAsked = true
-        if onCloud {
+        if onDual {
+            // 雙軌 just drops the cloud half; the offline captions on screen go on.
+            stopCloudTrack()
+            budgetFallback = true
+            budgetAlert = Self.budgetMessage(switched: true)
+        } else if onCloud {
             stop(keepBudgetChoice: true)
             if models.isReady {
                 budgetFallback = true
@@ -267,7 +294,7 @@ final class CaptionViewModel: ObservableObject {
     func continueWithCloud() {
         budgetAlert = nil
         budgetOverride = true
-        if budgetFallback || (!running && engineId == EngineInfo.azureId) {
+        if budgetFallback || (!running && (engineId == EngineInfo.azureId || engineId == EngineInfo.dualId)) {
             stop(keepBudgetChoice: true)
             budgetFallback = false
             Task { await start() }
@@ -316,6 +343,7 @@ final class CaptionViewModel: ObservableObject {
         LatencyStore.shared.newLine()
         if let offline { IosBridgeKt.resetSpeakers(clusterer: offline.clusterer) }
         assembler.reset()
+        dualTrack?.linesCleared()
         finalSeqs.removeAll()
         reviewed.removeAll()
         apply(assembler.state)
@@ -364,6 +392,31 @@ final class CaptionViewModel: ObservableObject {
     /// Built outside the main actor: the audio callback runs on the audio thread.
     private nonisolated static func audioHandler(engine: CaptionEngine, deliver: @escaping ([TranscriptEvent]) -> Void) -> ([Float]) -> Void {
         return { samples in engine.feed(samples, onEvents: deliver) }
+    }
+
+    /// Hands Azure's events in 雙軌 to the main actor, in the same queue as everything else.
+    private nonisolated static func cloudHandler(_ deliveries: AsyncStream<Tagged>.Continuation, session: Int) -> ([TranscriptEvent]) -> Void {
+        return { events in deliveries.yield((session: session, delivery: .cloud(events))) }
+    }
+
+    /// 雙軌 (ADR-048): Azure's finished sentences replace the offline lines; its partial text,
+    /// speaker labels and meter are not used. A fatal error leaves the offline engine alone.
+    private func handleCloud(_ events: [TranscriptEvent]) {
+        guard let dualTrack else { return }
+        for e in events {
+            if let err = e as? TranscriptEventError, !err.recoverable {
+                stopCloudTrack()
+                cloudNotice = err.message + "。這次先只用離線辨識，按停止再開始會重新連雲端。"
+                return
+            }
+            if e is TranscriptEventFinal, let state = dualTrack.onCloud(event: e) { apply(state) }
+        }
+    }
+
+    /// Stops the cloud half of 雙軌 (and its billing); lines still waiting keep the offline text.
+    private func stopCloudTrack() {
+        dualTrack?.cloudStopped()
+        (engine as? DualEngine)?.dropCloud()
     }
 
     /// Hands pipeline events (from the decoding queue) to the main actor, in order.
@@ -483,7 +536,7 @@ final class CaptionViewModel: ObservableObject {
         var sawFinal = false
         for e in events {
             if e is TranscriptEventPartial || e is TranscriptEventFinal { LatencyStore.shared.record(e) }
-            state = assembler.onEvent(event: e)
+            state = dualTrack?.onOffline(event: e) ?? assembler.onEvent(event: e)
             if e is TranscriptEventFinal {
                 sawFinal = true
                 let n = finalsSeen

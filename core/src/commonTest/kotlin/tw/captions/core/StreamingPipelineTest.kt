@@ -124,7 +124,7 @@ class StreamingPipelineTest {
     fun flushEmitsTheUnfinishedUtterance() {
         val p = StreamingPipeline(FakeAsr())
         p.feed(chunk(0.3f))
-        assertEquals(listOf(TranscriptEvent.Final("A", null)), p.flush())
+        assertEquals(listOf(TranscriptEvent.Final("A", null, span = AudioSpan(0.0, 0.1))), p.flush())
         assertEquals(emptyList(), p.flush())
     }
 

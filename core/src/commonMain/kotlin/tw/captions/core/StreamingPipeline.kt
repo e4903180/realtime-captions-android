@@ -140,6 +140,9 @@ class StreamingPipeline(
     var audioTimeSec = 0.0
         private set
 
+    /** Audio time where the utterance in progress started (first speech), for [TranscriptEvent.Final.span]. */
+    private var utteranceStartSec: Double? = null
+
     fun reset() {
         focus?.reset()
         enhancer?.reset()
@@ -156,6 +159,7 @@ class StreamingPipeline(
         lineSec = 0f
         started = false
         audioTimeSec = 0.0
+        utteranceStartSec = null
         utteranceAudio?.clear()
         preroll?.clear()
         heardSpeech = false
@@ -175,6 +179,7 @@ class StreamingPipeline(
             out += TranscriptEvent.Listening
         }
         audioTimeSec += input.size.toDouble() / config.sampleRate
+        val inputStartSec = audioTimeSec - input.size.toDouble() / config.sampleRate
         // The level meter shows what the microphone hears, before any noise suppression.
         out += TranscriptEvent.AudioLevel(levelOf(input))
         val chunk = enhancer?.process(input) ?: input
@@ -199,9 +204,12 @@ class StreamingPipeline(
             speech.append(chunk)
             silenceSec = 0f
             quietSec = 0f
+            if (utteranceStartSec == null) utteranceStartSec = inputStartSec
         } else {
             silenceSec += chunkSec
             quietSec += chunkSec
+            // A noise that never became words does not start the next line.
+            if (lastText.isEmpty() && silenceSec >= 1f) utteranceStartSec = null
             if (vad != null && quietSec >= config.noSpeechHintSec && lastText.isEmpty()) {
                 quietSec = 0f
                 out += TranscriptEvent.NoSpeechDetected
@@ -212,6 +220,8 @@ class StreamingPipeline(
         val text = asr.text().trim()
         if (text == lastText) unchangedSec += chunkSec
         if (text.isNotEmpty() && text != lastText) {
+            // Without a VAD (or when it missed the start) the words began a little before they showed.
+            if (utteranceStartSec == null) utteranceStartSec = (inputStartSec - 0.5).coerceAtLeast(0.0)
             lastText = text
             unchangedSec = 0f
             val enough = embedder != null && speech.size >= config.provisionalSpeakerSec * config.sampleRate
@@ -271,11 +281,17 @@ class StreamingPipeline(
             }
             if (speaker != null) lastSpeaker = speaker
             finishedAudio = utteranceAudio?.takeIf { it.size > 0 }?.toArray()
-            TranscriptEvent.Final(text, speaker, background, speakerName = person?.name ?: provisionalName.takeIf { voice == null }, voice = voice)
+            val end = audioTimeSec - silenceSec
+            val start = (utteranceStartSec ?: (end - 0.5)).coerceAtMost(end).coerceAtLeast(0.0)
+            TranscriptEvent.Final(
+                text, speaker, background, speakerName = person?.name ?: provisionalName.takeIf { voice == null }, voice = voice,
+                span = AudioSpan(start, end.coerceAtLeast(start)),
+            )
         } else {
             null
         }
         utteranceAudio?.clear()
+        utteranceStartSec = null
         heardSpeech = false
         asr.reset()
         speech.clear()

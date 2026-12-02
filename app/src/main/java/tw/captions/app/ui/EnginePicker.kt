@@ -111,7 +111,7 @@ fun EnginePicker(
                     onCancel = onCancelDownload,
                     onRemove = { confirmRemove = info },
                     keyHint = when (info.id) {
-                        tw.captions.app.engine.AzureSpeechEngine.ID -> ui.azureKeyHint
+                        tw.captions.app.engine.AzureSpeechEngine.ID, tw.captions.app.engine.EngineCatalog.DUAL_ID -> ui.azureKeyHint
                         else -> null
                     },
                     onOpenSettings = onOpenSettings,

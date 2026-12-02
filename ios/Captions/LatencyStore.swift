@@ -229,7 +229,7 @@ struct LatencyView: View {
     private static func minutes(_ sec: Double) -> String { sec < 60 ? "\(Int(sec)) 秒" : "\(Int(sec / 60)) 分鐘" }
 
     private static func engineName(_ id: String) -> String {
-        id == EngineInfo.azureId ? "Azure 雲端" : (id.hasPrefix("sherpa") ? "離線" : id)
+        id == EngineInfo.azureId ? "Azure 雲端" : id == EngineInfo.dualId ? "雙軌" : (id.hasPrefix("sherpa") ? "離線" : id)
     }
 
     private static func networkName(_ n: String) -> String {

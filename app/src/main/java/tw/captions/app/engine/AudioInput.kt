@@ -225,6 +225,115 @@ class BufferedAudioInput(
     }
 }
 
+/**
+ * One microphone for two engines (雙軌, ADR-048): every sample [open] delivers goes to each of
+ * [count] branches, so the offline and the cloud engine hear exactly the same audio and count
+ * it from the same first sample (that is how their sentences are matched up). The microphone
+ * opens when the first branch is taken; a branch taken later still gets everything from the start.
+ * A branch that falls more than [maxBufferedSec] behind loses its oldest audio, never the others.
+ * The microphone closes when every branch is closed, or with [close].
+ */
+class AudioFanout(
+    private val open: () -> AudioInput,
+    private val count: Int = 2,
+    private val chunkSamples: Int = SAMPLE_RATE / 50,
+    maxBufferedSec: Int = 30,
+) : AutoCloseable {
+    private val capacity = maxOf(1, maxBufferedSec * SAMPLE_RATE / chunkSamples)
+    private val queues = List(count) { java.util.concurrent.LinkedBlockingDeque<FloatArray>(capacity) }
+    private val closed: MutableSet<Int> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    private var taken = 0
+    private var source: AudioInput? = null
+    private var reader: Thread? = null
+    @Volatile private var stopped = false
+    @Volatile private var ended = false
+
+    /** The next branch; throws when the microphone cannot be opened or all branches are taken. */
+    @Synchronized
+    fun branch(): AudioInput {
+        check(taken < count) { "all $count branches are taken" }
+        if (source == null) {
+            source = open()
+            reader = Thread({ pump() }, "captions-audio-fanout").apply { isDaemon = true; start() }
+        }
+        return Branch(taken++)
+    }
+
+    private fun pump() {
+        try {
+            val chunk = FloatArray(chunkSamples)
+            while (!stopped) {
+                val n = source!!.read(chunk)
+                if (n < 0) break
+                if (n == 0) continue
+                for ((i, q) in queues.withIndex()) {
+                    if (i in closed) continue
+                    val copy = chunk.copyOf(n)
+                    while (!q.offerLast(copy)) q.pollFirst()
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "fan-out reader stopped", e)
+        } finally {
+            ended = true
+        }
+    }
+
+    private inner class Branch(private val index: Int) : AudioInput {
+        private val queue = queues[index]
+        private var current: FloatArray? = null
+        private var offset = 0
+
+        override fun read(buffer: FloatArray): Int {
+            var got = 0
+            while (got < buffer.size) {
+                val c = current ?: run {
+                    var next: FloatArray? = null
+                    while (next == null) {
+                        next = queue.pollFirst(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+                        if (next == null && (stopped || index in closed || (ended && queue.isEmpty()))) break
+                        // Hand back what we have rather than wait once the input has ended.
+                        if (next == null && got > 0 && ended) break
+                    }
+                    next ?: return if (got > 0) got else -1
+                }
+                current = c
+                val n = minOf(c.size - offset, buffer.size - got)
+                System.arraycopy(c, offset, buffer, got, n)
+                got += n
+                offset += n
+                if (offset >= c.size) {
+                    current = null
+                    offset = 0
+                }
+            }
+            return got
+        }
+
+        override fun close() {
+            val last = synchronized(this@AudioFanout) {
+                closed += index
+                queue.clear()
+                closed.size == count
+            }
+            if (last) this@AudioFanout.close()
+        }
+    }
+
+    /** Stops reading and releases the microphone. */
+    override fun close() {
+        val (src, thread) = synchronized(this) {
+            if (stopped) return
+            stopped = true
+            source to reader
+        }
+        // A read returns within one chunk (20 ms); only then is it safe to release the source.
+        if (thread !== Thread.currentThread()) thread?.join(1000)
+        src?.close()
+        queues.forEach { it.clear() }
+    }
+}
+
 const val SAMPLE_RATE = 16_000
 private const val TAG = "CaptionsAudio"
 
