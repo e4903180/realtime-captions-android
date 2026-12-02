@@ -62,6 +62,14 @@ fun main(args: Array<String>) {
         )
         return
     }
+    if ("--decode-sweep" in opts) {
+        decodeSweep(
+            modelsDir, File(opt("--real") ?: "datasets/prepared"), File(opt("--testdata") ?: "testdata"), File(opt("--names") ?: "datasets/hotwords_names"),
+            File(opt("--hotwords") ?: "testdata/hotwords/taiwan.txt"), File(opt("--vocabulary") ?: "datasets/hotwords_names/vocabulary.txt"),
+            File(opt("--out") ?: "docs/benchmark-decoding.md"), quick = "--quick" in opts,
+        )
+        return
+    }
     if ("--hotwords-sweep" in opts) {
         // Taiwan word list as hotwords (modified beam search) vs greedy and plain beam search.
         val dir = File(opt("--real") ?: "datasets/prepared")

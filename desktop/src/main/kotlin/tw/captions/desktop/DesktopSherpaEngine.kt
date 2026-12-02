@@ -67,6 +67,8 @@ data class EngineSetup(
     val hotwordsUnit: String = "bpe",
     val hotwordsSimplified: Boolean = false,
     val hotwordsSpaced: Boolean = false,
+    /** sherpa-onnx blank penalty (0 = off, the app today). */
+    val blankPenalty: Float = 0f,
     val denoiser: DenoiserModel? = null,
     /** The caption screen joins one person's utterances less than this many seconds apart (null = one line each). */
     val mergeGapSec: Double? = BenchDefaults.mergeGapSec,
@@ -115,7 +117,7 @@ fun configLine(setup: EngineSetup): String =
 class SherpaStack(val setup: EngineSetup) : AutoCloseable {
     private val asr = SherpaAsr(
         setup.asrModel, setup.modelsDir, setup.numThreads, setup.asrTrailingSilenceSec, setup.hotwords, setup.beamSearch,
-        setup.hotwordsScore, setup.hotwordsUnit, setup.hotwordsSimplified, setup.hotwordsSpaced,
+        setup.hotwordsScore, setup.hotwordsUnit, setup.hotwordsSimplified, setup.hotwordsSpaced, setup.blankPenalty,
     )
     private val vad = if (setup.useVad) SherpaVad(setup.modelsDir, setup.vadMinSilenceSec, setup.vadThreshold) else null
     private val embedder = setup.speakerModel?.let { SherpaEmbedder(it, setup.modelsDir) }

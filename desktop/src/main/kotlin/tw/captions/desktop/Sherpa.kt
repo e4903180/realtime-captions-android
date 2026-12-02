@@ -74,6 +74,8 @@ class SherpaAsr(
     hotwordsSimplified: Boolean = false,
     /** Space out Chinese characters so each maps to its own BPE token (see [spaceCjk]). */
     hotwordsSpaced: Boolean = false,
+    /** Subtracted from the blank token's score each frame: higher emits characters sooner and more often (0 = off). */
+    blankPenalty: Float = 0f,
 ) : StreamingAsr, AutoCloseable {
     private val recognizer: OnlineRecognizer
     private val stream: OnlineStream
@@ -107,6 +109,7 @@ class SherpaAsr(
             )
             .setDecodingMethod(if (hotwords != null || beam) "modified_beam_search" else "greedy_search")
             .setMaxActivePaths(4)
+            .setBlankPenalty(blankPenalty)
             .apply { if (hotwords != null) setHotwordsFile(hotwordsFile(hotwords, hotwordsSimplified, hotwordsSpaced).path).setHotwordsScore(hotwordsScore) }
             .build()
         recognizer = OnlineRecognizer(config)
