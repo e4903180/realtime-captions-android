@@ -17,3 +17,11 @@ Audio and outputs stay in `build/` (not in git).
 tools/whisper-bench/.venv/Scripts/python tools/report/make_charts.py   # needs matplotlib
 tools/whisper-bench/.venv/Scripts/python tools/report/make_pdf.py      # headless Chrome -> build/report/*.pdf
 ```
+
+## Project introduction (docs/introduction.md)
+
+```bash
+python3 tools/report/intro_charts.py                    # docs/images/intro/*.svg (needs matplotlib + a CJK font)
+python3 tools/report/build_report.py --out build/report # also writes introduction.html / introduction-page.html
+node tools/report/to_pdf.js build/report/introduction.html build/report/introduction.pdf
+```
