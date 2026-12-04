@@ -2,6 +2,7 @@
 
 | 文件 | 內容 |
 | --- | --- |
+| [introduction.md](introduction.md) | **專案完整介紹**：使用說明、系統架構與技術、模型選擇、延遲報告、資料集來源、台灣腔優化（作品集用的單一完整版，數字皆附出處） |
 | [report.md](report.md) | **專案報告**：總覽、平台與版本、功能、歷程、限制（可分享的完整版從這裡開始） |
 | [architecture.md](architecture.md) | 整體架構：共用核心、三個平台、離線與雲端辨識流程（附圖） |
 | [latency-analysis.md](latency-analysis.md) | 延遲的架構與分析評價：逐段拆解、實測、改善空間 |
@@ -13,7 +14,8 @@
 | [devlog/](devlog/) | 開發日誌，依日期記錄做了什麼、遇到的問題和怎麼解決 |
 | [roadmap.md](roadmap.md) | 路線圖：已完成、進行中、之後要做的 |
 | benchmark*.md、latency.md | 辨識準確度、延遲、說話者分辨、噪音測試的原始數據（由 `:desktop` 產生） |
-| `tools/report/build_report.py` | 把上面四份文件組成可分享的完整版 HTML／PDF |
+| `tools/report/build_report.py` | 把上面四份文件組成可分享的完整版 HTML／PDF，也輸出 introduction.html |
+| `tools/report/intro_charts.py` | 產生 introduction.md 用的圖（docs/images/intro/） |
 
 ## 維護規則
 

@@ -20,6 +20,7 @@ import pathlib
 import re
 
 import markdown
+from markdown.extensions.toc import slugify_unicode
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 DOCS = ROOT / "docs"
@@ -121,7 +122,8 @@ def render(md_file: str, chapters: dict) -> tuple[str, str]:
     text = (DOCS / md_file).read_text(encoding="utf-8")
     title = re.search(r"^# (.+)$", text, re.M).group(1).strip()
     text = re.sub(r"^# .+\n", "", text, count=1, flags=re.M)
-    body = markdown.markdown(text, extensions=["tables", "fenced_code", "sane_lists"])
+    body = markdown.markdown(text, extensions=["tables", "fenced_code", "sane_lists", "toc"],
+                             extension_configs={"toc": {"slugify": slugify_unicode}})
 
     def img(m):
         attrs = m.group(0)
@@ -181,6 +183,16 @@ def build(out: pathlib.Path):
         _, body = render(f, chapters)
         sec = f'<section class="single">{body}</section>'
         (out / name).write_text(page(title, d, "REALTIME CAPTIONS", [sec], [], True), encoding="utf-8")
+
+    # Full introduction (docs/introduction.md): one long page with its own contents list.
+    title, body = render("introduction.md", {})
+    body = re.sub(r"<h2 id=\"目錄\">目錄</h2>\s*<ol>.*?</ol>", "", body, count=1, flags=re.S)
+    toc = re.findall(r'<h2 id="([^"]+)">([^<]+)</h2>', body)
+    toc = [(i, re.sub(r"^\d+\.\s*", "", t)) for i, t in toc]
+    d = "使用說明、系統架構與技術、模型選擇、延遲報告、資料集來源、台灣腔優化，數字皆附實測出處。"
+    sec = f'<section class="single">{body}</section>'
+    for name, standalone in (("introduction.html", True), ("introduction-page.html", False)):
+        (out / name).write_text(page(title, d, "REALTIME CAPTIONS · 專案完整介紹", [sec], toc, standalone), encoding="utf-8")
 
 
 if __name__ == "__main__":
