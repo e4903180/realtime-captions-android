@@ -242,7 +242,7 @@ struct CaptionView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             // 延遲顯示 (ADR-049): seconds from speaking to the line's first text, red from 3 s.
             if model.showLatency {
-                Text(latency.map { IosBridgeKt.latencyLabel(sec: $0) } ?? "")
+                Text(latency.map { String(format: "%.1fs", $0) } ?? "")
                     .font(.system(size: 12))
                     .foregroundColor((latency ?? 0) >= 3 ? .red : tentativeColor)
                     .accessibilityLabel(latency.map { String(format: "延遲 %.1f 秒", $0) } ?? "")
