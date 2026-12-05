@@ -121,6 +121,7 @@ class MainActivity : ComponentActivity() {
                     onMic = viewModel::setMic,
                     onSystemNoiseSuppression = viewModel::setSystemNoiseSuppression,
                     onOpenLatency = { showEngines = false; showLatency = true },
+                    onShowLatency = viewModel::setShowLatency,
                 )
             }
             if (showLatency) {

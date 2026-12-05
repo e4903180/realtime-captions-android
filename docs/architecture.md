@@ -36,6 +36,7 @@
 | `CloudUsage` | 雲端用量和每月費用上限（ADR-028、030）。 |
 | `DualTrack` | 雙軌：畫面先出離線的字，Azure 同一段聲音定稿後依聲音位置把那幾行換成 Azure 的字，說話者字母不變（ADR-048）。 |
 | `Latency` | 延遲紀錄：每段字幕比說話慢了幾秒、卡在哪裡，存成 CSV（ADR-046）。 |
+| `LatencyAnalysis` | 每行字幕旁的延遲數字（`LiveLatency`），和 App 內的延遲分析：依引擎、依網路、分佈、最慢的時刻、自動結論（ADR-049）。 |
 | `Proofreading` | AI 校稿（選用，使用者自己的 Claude 金鑰，ADR-026）。 |
 
 ## 聲音怎麼變成字幕

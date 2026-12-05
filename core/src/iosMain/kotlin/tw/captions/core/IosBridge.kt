@@ -137,6 +137,25 @@ class LatencyOverview(val session: LatencySession) {
 }
 
 fun latencyOverview(text: String): LatencyOverview = LatencyOverview(Latency.parse(text))
+
+/** The sample for [event] (null when it is not a caption with timing), for the file and the live numbers (ADR-049). */
+fun latencySample(recorder: LatencyRecorder, event: TranscriptEvent, nowMs: Long, network: String): LatencySample? =
+    recorder.record(event, nowMs, network)
+
+fun latencyCsvLine(sample: LatencySample): String = Latency.csvLine(sample)
+
+/** The in-app analysis of saved sessions started at or after [sinceMs] (0: all) (ADR-049). */
+fun latencyAnalyze(overviews: List<LatencyOverview>, sinceMs: Long): LatencyReport =
+    LatencyAnalysis.analyze(overviews.map { it.session }, sinceMs)
+
+fun latencyTimeline(overview: LatencyOverview): List<LatencyPoint> = LatencyAnalysis.timeline(overview.session)
+fun latencySlowMoments(overview: LatencyOverview): List<SlowMoment> = LatencyAnalysis.slowMoments(overview.session)
+fun latencyEngineName(id: String): String = LatencyAnalysis.engineName(id)
+fun latencyNetworkName(name: String): String = LatencyAnalysis.networkName(name)
+fun latencyLabel(sec: Double): String = LiveLatency.label(sec)
+/** Seconds, or -1 when unknown: Swift reads plain numbers more easily than KotlinDouble. */
+fun secOrNone(x: Double?): Double = x ?: -1.0
+fun liveLineSec(live: LiveLatency, lineId: Long): Double = live.lineSec(lineId) ?: -1.0
 fun levelEvent(level: Float): TranscriptEvent = TranscriptEvent.AudioLevel(level)
 fun listeningEvent(): TranscriptEvent = TranscriptEvent.Listening
 

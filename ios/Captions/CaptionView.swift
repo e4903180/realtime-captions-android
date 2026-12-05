@@ -146,7 +146,7 @@ struct CaptionView: View {
                                     tvLine(line.text, current: continued, size: tvSize)
                                         .opacity(continued || (!live && line.id == model.lines.last?.id) ? 1 : 0.6)
                                 } else {
-                                    lineView(line.text, speaker: line.speaker, current: continued)
+                                    lineView(line.text, speaker: line.speaker, current: continued, latency: continued ? model.pendingLatency ?? line.latency : line.latency)
                                 }
                             }
                             .opacity(line.background || (continued && model.currentBackground) ? 0.45 : 1)
@@ -155,7 +155,7 @@ struct CaptionView: View {
                         }
                         if !model.continuesLastLine && live {
                             Group {
-                                if tvMode { tvLine(nil, current: true, size: tvSize) } else { lineView(nil, speaker: model.currentSpeaker, current: true) }
+                                if tvMode { tvLine(nil, current: true, size: tvSize) } else { lineView(nil, speaker: model.currentSpeaker, current: true, latency: model.pendingLatency) }
                             }
                             .opacity(model.currentBackground ? 0.45 : 1)
                         }
@@ -216,7 +216,7 @@ struct CaptionView: View {
     }
 
     @ViewBuilder
-    private func lineView(_ text: String?, speaker: String?, current: Bool) -> some View {
+    private func lineView(_ text: String?, speaker: String?, current: Bool, latency: Double? = nil) -> some View {
         let size = CGFloat(model.fontSize)
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             if let speaker {
@@ -240,6 +240,13 @@ struct CaptionView: View {
             .font(.system(size: size, weight: .medium))
             .lineSpacing(size * 0.25)
             .frame(maxWidth: .infinity, alignment: .leading)
+            // 延遲顯示 (ADR-049): seconds from speaking to the line's first text, red from 3 s.
+            if model.showLatency {
+                Text(latency.map { IosBridgeKt.latencyLabel(sec: $0) } ?? "")
+                    .font(.system(size: 12))
+                    .foregroundColor((latency ?? 0) >= 3 ? .red : tentativeColor)
+                    .accessibilityLabel(latency.map { String(format: "延遲 %.1f 秒", $0) } ?? "")
+            }
         }
     }
 

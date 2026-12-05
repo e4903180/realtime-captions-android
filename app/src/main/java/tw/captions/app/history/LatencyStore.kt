@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.util.Log
 import tw.captions.core.Latency
 import tw.captions.core.LatencyRecorder
+import tw.captions.core.LatencySample
 import tw.captions.core.LatencySession
 import tw.captions.core.TranscriptEvent
 import java.io.BufferedWriter
@@ -45,11 +46,12 @@ class LatencyStore(private val context: Context) {
         prune()
     }
 
-    fun record(event: TranscriptEvent) {
-        val r = recorder ?: return
-        if (event !is TranscriptEvent.Partial && event !is TranscriptEvent.Final) return
-        val sample = r.record(event, System.currentTimeMillis(), currentNetwork(force = false)) ?: return
-        val w = writer ?: return
+    /** Logs a caption update; returns its sample (null when it has no timing) for the live numbers (ADR-049). */
+    fun record(event: TranscriptEvent): LatencySample? {
+        val r = recorder ?: return null
+        if (event !is TranscriptEvent.Partial && event !is TranscriptEvent.Final) return null
+        val sample = r.record(event, System.currentTimeMillis(), currentNetwork(force = false)) ?: return null
+        val w = writer ?: return sample
         runCatching {
             w.write(Latency.csvLine(sample))
             w.write("\n")
@@ -68,6 +70,7 @@ class LatencyStore(private val context: Context) {
             Log.w(TAG, "latency log write failed", it)
             end()
         }
+        return sample
     }
 
     /** Captions cleared: the next text starts a new line. */
@@ -152,5 +155,7 @@ class LatencyStore(private val context: Context) {
             SimpleDateFormat("M月d日 EEE HH:mm", Locale.TAIWAN).format(Date(s.startedAtMs))
 
         fun clock(ms: Long): String = SimpleDateFormat("HH:mm:ss", Locale.TAIWAN).format(Date(ms))
+
+        fun dayClock(ms: Long): String = SimpleDateFormat("M/d HH:mm:ss", Locale.TAIWAN).format(Date(ms))
     }
 }

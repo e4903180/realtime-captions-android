@@ -11,6 +11,8 @@ struct Line: Identifiable, Equatable {
     let speaker: String?
     /// Marked as background by the background filter (shown dimmed).
     var background = false
+    /// Seconds from speaking to this line's first text (ADR-049); nil when not known.
+    var latency: Double? = nil
 }
 
 @MainActor
@@ -35,6 +37,17 @@ final class CaptionViewModel: ObservableObject {
     @Published var fontSize: Double = UserDefaults.standard.object(forKey: "fontSize") as? Double ?? 34 {
         didSet { UserDefaults.standard.set(fontSize, forKey: "fontSize") }
     }
+
+    /// 延遲顯示 (ADR-049): a small delay number at the corner of each caption line. Off by default.
+    @Published var showLatency: Bool = UserDefaults.standard.bool(forKey: "showLatency") {
+        didSet { UserDefaults.standard.set(showLatency, forKey: "showLatency") }
+    }
+    /// This session's delays (ADR-049): the line in progress, average and slowest first text.
+    @Published private(set) var pendingLatency: Double?
+    @Published private(set) var latencyAverage: Double?
+    @Published private(set) var latencyMax: Double?
+    @Published private(set) var latencyLines = 0
+    private let liveLatency = LiveLatency()
 
     /// 自訂詞彙: names and terms both engines should prefer, used from the next 開始 (ADR-038).
     @Published private(set) var vocabulary: [String] = Hotwords.shared.parse(text: UserDefaults.standard.string(forKey: "vocabulary") ?? "")
@@ -243,6 +256,8 @@ final class CaptionViewModel: ObservableObject {
             try engine.begin(onEvents: deliver)
             begun = engine
             LatencyStore.shared.begin(info: LatencyStore.info(engine: dualTrack != nil ? EngineInfo.dualId : useCloud ? EngineInfo.azureId : EngineInfo.offlineId, speakers: speakersOn, tvMode: tvMode))
+            liveLatency.reset()
+            publishLatency()
             try audio.start(onSamples: Self.audioHandler(engine: engine, deliver: deliver))
             self.engine = engine
             running = true
@@ -341,6 +356,8 @@ final class CaptionViewModel: ObservableObject {
 
     func clear() {
         LatencyStore.shared.newLine()
+        liveLatency.clearLines()
+        publishLatency()
         if let offline { IosBridgeKt.resetSpeakers(clusterer: offline.clusterer) }
         assembler.reset()
         dualTrack?.linesCleared()
@@ -535,10 +552,12 @@ final class CaptionViewModel: ObservableObject {
         var state = assembler.state
         var sawFinal = false
         for e in events {
-            if e is TranscriptEventPartial || e is TranscriptEventFinal { LatencyStore.shared.record(e) }
+            if e is TranscriptEventPartial || e is TranscriptEventFinal { liveLatency.onSample(sample: LatencyStore.shared.record(e)) }
             state = dualTrack?.onOffline(event: e) ?? assembler.onEvent(event: e)
             if e is TranscriptEventFinal {
                 sawFinal = true
+                // The finished line takes the delay of its first text (ADR-049).
+                if state.lines.count > 0 { liveLatency.onLineFinished(lineId: assembler.lineId(index: Int32(state.lines.count - 1))) }
                 let n = finalsSeen
                 finalsSeen += 1
                 finalSeqs[n] = assembler.lastFinalSeq
@@ -549,14 +568,34 @@ final class CaptionViewModel: ObservableObject {
             state = regroupSpeakers()
         }
         apply(state)
+        publishLatency()
         if sawFinal { scheduleProofreading() }
         // A fatal engine error (e.g. a wrong Azure key) ends listening.
         if running, events.contains(where: { ($0 as? TranscriptEventError)?.recoverable == false }) { stop() }
     }
 
-    private func apply(_ state: CaptionState) {
-        let newLines = state.lines.enumerated().map { i, line in
-            Line(id: assembler.lineId(index: Int32(i)), text: line.text, speaker: IosBridgeKt.speakerLabelOf(line: line), background: line.background)
+    /// Copies the live delay numbers to the screen, only when they changed.
+    private func publishLatency() {
+        let pending = Self.seconds(liveLatency.pendingSec)
+        if pendingLatency != pending { pendingLatency = pending }
+        let average = Self.seconds(liveLatency.averageSec)
+        if latencyAverage != average { latencyAverage = average }
+        let slowest = Self.seconds(liveLatency.maxSec)
+        if latencyMax != slowest { latencyMax = slowest }
+        let n = Int(liveLatency.lines)
+        if latencyLines != n { latencyLines = n }
+    }
+
+    private static func seconds(_ x: KotlinDouble?) -> Double? {
+        let v = IosBridgeKt.secOrNone(x: x)
+        return v < 0 ? nil : v
+    }
+
+        private func apply(_ state: CaptionState) {
+        let newLines = state.lines.enumerated().map { i, line -> Line in
+            let id = assembler.lineId(index: Int32(i))
+            let lag = IosBridgeKt.liveLineSec(live: liveLatency, lineId: id)
+            return Line(id: id, text: line.text, speaker: IosBridgeKt.speakerLabelOf(line: line), background: line.background, latency: lag < 0 ? nil : lag)
         }
         if newLines != lines {
             lines = newLines
