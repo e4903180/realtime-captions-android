@@ -93,6 +93,8 @@ struct EnginePickerView: View {
     @AppStorage("appearance") private var appearance = "system"
     @Environment(\.dismiss) private var dismiss
 
+    private static func sec(_ x: Double?) -> String { x.map { String(format: "%.1f 秒", $0) } ?? "—" }
+
     var body: some View {
         NavigationStack {
             List {
@@ -169,9 +171,17 @@ struct EnginePickerView: View {
                     NavigationLink("整句重聽、AI 校稿") { CorrectionSettingsView(store: model.secondPassStore) }
                 }
                 Section {
-                    NavigationLink("延遲紀錄") { LatencyView() }
+                    Toggle("字幕旁顯示延遲", isOn: $model.showLatency)
+                    if model.latencyLines == 0 {
+                        Text("這次還沒有延遲資料（開始字幕並說幾句話後會出現）。").foregroundColor(.secondary)
+                    } else {
+                        Text("這次：平均 \(Self.sec(model.latencyAverage))，最慢 \(Self.sec(model.latencyMax))（\(model.latencyLines) 句）")
+                    }
+                    NavigationLink("延遲分析與紀錄") { LatencyView() }
+                } header: {
+                    Text("延遲")
                 } footer: {
-                    Text("看每次字幕比說話慢了幾秒，也可以把紀錄檔分享給開發者分析。")
+                    Text("每行右上角顯示從開口到出字花了幾秒，慢 3 秒以上變紅色。離線只量得到手機來不及處理的時間，不含模型本身。只顯示，不會因此切換引擎。")
                 }
             }
             .confirmationDialog("移除這個模型？", isPresented: Binding(get: { confirmRemove != nil }, set: { if !$0 { confirmRemove = nil } }), titleVisibility: .visible) {

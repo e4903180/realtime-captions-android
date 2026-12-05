@@ -100,6 +100,21 @@ data class UiState(
     val micSilenced: Boolean = false,
     /** Paused by itself after a long time without speech (the cloud stops billing too). */
     val idlePaused: Boolean = false,
+    /** 延遲顯示 (ADR-049): a small delay number in the corner of each caption line. Off by default. */
+    val showLatency: Boolean = false,
+    /** This session's caption delays (ADR-049), for the corner numbers and the settings summary. */
+    val liveLatency: LiveLatencyUi = LiveLatencyUi(),
+)
+
+/** Snapshot of [tw.captions.core.LiveLatency] for the screen. Seconds; null when not known yet. */
+data class LiveLatencyUi(
+    /** Delay of each finished line by its id. */
+    val byLine: Map<Long, Double> = emptyMap(),
+    /** Delay of the line still in progress. */
+    val pendingSec: Double? = null,
+    val averageSec: Double? = null,
+    val maxSec: Double? = null,
+    val lines: Int = 0,
 )
 
 class CaptionViewModel(app: Application) : AndroidViewModel(app) {
@@ -161,6 +176,8 @@ class CaptionViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 延遲紀錄 (ADR-046): only records how late captions were; never changes the engine. */
     private val latency = tw.captions.app.history.LatencyStore(app)
+    private val liveLatency = tw.captions.core.LiveLatency()
+    private val latencyLineIds = LinkedHashSet<Long>()
 
     /**
      * For writing transcripts to disk. Not tied to the screen: when the app is closed while
@@ -324,6 +341,7 @@ class CaptionViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(fontSizeSp = prefs.getInt("font_size", it.fontSizeSp).coerceIn(20, 72)) }
         _ui.update { it.copy(vocabulary = parseVocabulary(prefs.getString("vocabulary", "")!!)) }
         _ui.update { it.copy(micType = prefs.getInt("mic_type", 0), systemNoiseSuppression = prefs.getBoolean("system_ns", true)) }
+        _ui.update { it.copy(showLatency = prefs.getBoolean("show_latency", false)) }
         refreshMics()
         val proofModel = runCatching { tw.captions.app.proofread.Proofreader.Model.valueOf(prefs.getString("proofread_model", "OPUS")!!) }
             .getOrDefault(tw.captions.app.proofread.Proofreader.Model.OPUS)
@@ -820,6 +838,9 @@ class CaptionViewModel(app: Application) : AndroidViewModel(app) {
         sessionActive = true
         beginTranscript(chosen)
         latency.begin(latencyInfo(chosen))
+        liveLatency.reset()
+        latencyLineIds.clear()
+        _ui.update { it.copy(liveLatency = LiveLatencyUi()) }
         watchIdle()
         if (debugWav == null) watchMic(true)
         if (isPaid(engine.id) || cloud != null) {
@@ -851,9 +872,12 @@ class CaptionViewModel(app: Application) : AndroidViewModel(app) {
                         }
                         return@collect
                     }
+                    var lagChanged = false
                     if ((event is tw.captions.core.TranscriptEvent.Partial && event.text.isNotBlank()) || event is tw.captions.core.TranscriptEvent.Final) {
                         lastSpeechMs = android.os.SystemClock.elapsedRealtime()
-                        latency.record(event)
+                        val sample = latency.record(event)
+                        liveLatency.onSample(sample)
+                        lagChanged = sample?.first == true
                     }
                     if (event is tw.captions.core.TranscriptEvent.Error && isPaid(engine.id) && !event.message.contains("金鑰") && offlineReady()) {
                         // No network or the service is down: keep captions going with the offline engine.
@@ -866,7 +890,11 @@ class CaptionViewModel(app: Application) : AndroidViewModel(app) {
                     if (event is tw.captions.core.TranscriptEvent.Final && _ui.value.speakersOn) {
                         captions = tw.captions.core.SpeakerPolicy.afterFinal(assembler, clusterer.takeIf { !isPaid(engine.id) }, _ui.value.speakerCount)
                     }
-                    _ui.update { it.copy(captions = captions) }
+                    if (event is tw.captions.core.TranscriptEvent.Final) {
+                        lineFinishedForLatency(captions)
+                        lagChanged = true
+                    }
+                    _ui.update { if (lagChanged) it.copy(captions = captions, liveLatency = liveLatencySnapshot(captions)) else it.copy(captions = captions) }
                     // Only finished lines change the transcript.
                     if (event is tw.captions.core.TranscriptEvent.Final) {
                         recordLines()
@@ -1039,12 +1067,41 @@ class CaptionViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clear() {
         latency.newLine()
+        liveLatency.clearLines()
+        latencyLineIds.clear()
+        _ui.update { it.copy(liveLatency = liveLatencySnapshot(CaptionState())) }
         assembler.reset()
         dualTrack?.linesCleared()
         reviewed.clear()
         proofTimer?.cancel()
         clusterer.replaceProfiles(emptyMap())
         _ui.update { it.copy(captions = CaptionState(isListening = it.running)) }
+    }
+
+    /** A line was finished (ADR-049): it takes the delay of its first text. */
+    private fun lineFinishedForLatency(captions: tw.captions.core.CaptionState) {
+        if (captions.lines.isEmpty()) return
+        val id = assembler.lineId(captions.lines.lastIndex)
+        liveLatency.onLineFinished(id)
+        if (liveLatency.lineSec(id) != null) latencyLineIds.add(id)
+    }
+
+    private fun liveLatencySnapshot(captions: tw.captions.core.CaptionState): LiveLatencyUi {
+        // Lines dropped from the top (the assembler keeps the newest few hundred) are forgotten.
+        val ids = List(captions.lines.size) { assembler.lineId(it) }.toHashSet()
+        latencyLineIds.retainAll { it in ids }
+        return LiveLatencyUi(
+            byLine = latencyLineIds.mapNotNull { id -> liveLatency.lineSec(id)?.let { id to it } }.toMap(),
+            pendingSec = liveLatency.pendingSec,
+            averageSec = liveLatency.averageSec,
+            maxSec = liveLatency.maxSec,
+            lines = liveLatency.lines,
+        )
+    }
+
+    fun setShowLatency(on: Boolean) {
+        prefs.edit().putBoolean("show_latency", on).apply()
+        _ui.update { it.copy(showLatency = on) }
     }
 
     /** What this session ran on, written at the top of its latency log. */

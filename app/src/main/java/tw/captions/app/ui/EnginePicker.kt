@@ -64,6 +64,7 @@ fun EnginePicker(
     onMic: (Int) -> Unit = {},
     onSystemNoiseSuppression: (Boolean) -> Unit = {},
     onOpenLatency: () -> Unit = {},
+    onShowLatency: (Boolean) -> Unit = {},
 ) {
     var confirmRemove by remember { mutableStateOf<EngineInfo?>(null) }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = SheetBg) {
@@ -187,9 +188,24 @@ fun EnginePicker(
                 }
             }
             // 延遲紀錄 (ADR-046): only records; nothing switches engines because of it.
-            Text("延遲紀錄", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Text("看每次字幕比說話慢了幾秒，也可以把紀錄檔分享給開發者分析。", color = Sub, fontSize = 14.sp)
-            OutlinedButton(onClick = onOpenLatency) { Text("查看延遲紀錄", color = Ink) }
+            Text("延遲", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("字幕旁顯示延遲", color = Ink, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                androidx.compose.material3.Switch(checked = ui.showLatency, onCheckedChange = onShowLatency)
+            }
+            Text("每行右上角顯示從開口到出字花了幾秒，慢 3 秒以上變紅色。", color = Sub, fontSize = 14.sp)
+            // ADR-049: only shows the numbers; nothing switches engines because of them (ADR-046).
+            val live = ui.liveLatency
+            fun sec(x: Double?) = x?.let { "%.1f 秒".format(it) } ?: "—"
+            Text(
+                if (live.lines == 0) "這次還沒有延遲資料（開始字幕並說幾句話後會出現）。"
+                else "這次：平均 ${sec(live.averageSec)}，最慢 ${sec(live.maxSec)}（${live.lines} 句）",
+                color = Ink, fontSize = 15.sp,
+            )
+            if (live.lines > 0 && ui.engineId != tw.captions.app.engine.AzureSpeechEngine.ID) {
+                Text("離線只量得到手機來不及處理的時間，不含模型本身。", color = Sub, fontSize = 13.sp)
+            }
+            OutlinedButton(onClick = onOpenLatency) { Text("延遲分析與紀錄", color = Ink) }
             Spacer(Modifier.height(16.dp))
         }
     }

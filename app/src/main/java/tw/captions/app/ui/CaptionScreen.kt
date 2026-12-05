@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import tw.captions.app.UiState
 import tw.captions.core.SpeakerId
@@ -213,6 +214,7 @@ private fun Captions(ui: UiState, modifier: Modifier, onNameLine: (Long, String)
             val announce = if (index == captions.lines.lastIndex) {
                 Modifier.semantics { liveRegion = LiveRegionMode.Polite }
             } else Modifier
+            WithLatency(ui, id?.let { ui.liveLatency.byLine[it] }) {
             if (line.background) {
                 // Much quieter than the conversation (TV, other tables): small and gray.
                 Text("背景：${line.text}", color = BackgroundText, fontSize = (ui.fontSizeSp * 0.55f).sp, modifier = press.then(announce))
@@ -228,9 +230,11 @@ private fun Captions(ui: UiState, modifier: Modifier, onNameLine: (Long, String)
                     modifier = press.then(announce),
                 )
             }
+            }
         }
         if (hasCurrent) {
             item(key = CURRENT_KEY) {
+                WithLatency(ui, ui.liveLatency.pendingSec) {
                 if (captions.currentBackground) {
                     Text("背景：${captions.stableText}${captions.tentativeText}", color = BackgroundText, fontSize = (ui.fontSizeSp * 0.55f).sp)
                 } else Text(
@@ -242,6 +246,7 @@ private fun Captions(ui: UiState, modifier: Modifier, onNameLine: (Long, String)
                     fontSize = fontSize,
                     lineHeight = lineHeight,
                 )
+                }
             }
         }
     }
@@ -343,6 +348,27 @@ private fun TvCaptions(ui: UiState, modifier: Modifier) {
 }
 
 private const val CURRENT_KEY = "current"
+
+/**
+ * 延遲顯示 (ADR-049): the line, with how long its first text took after the speech in small gray
+ * at its top-right corner. Nothing extra when the setting is off or the delay is not known.
+ */
+@Composable
+private fun WithLatency(ui: UiState, sec: Double?, content: @Composable () -> Unit) {
+    if (!ui.showLatency) {
+        content()
+        return
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        Box(Modifier.weight(1f)) { content() }
+        Text(
+            sec?.let { tw.captions.core.LiveLatency.label(it) } ?: "",
+            color = if ((sec ?: 0.0) >= tw.captions.core.LatencySummary.SLOW_SEC) ErrorText else TentativeText,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(start = 6.dp, top = 2.dp).semantics { contentDescription = sec?.let { "延遲 %.1f 秒".format(it) } ?: "" },
+        )
+    }
+}
 
 /** List key of line [index]: its stable id, so a line keeps its place (and state) when older lines are dropped. */
 private fun lineKey(ui: UiState, index: Int): Any = ui.lineIds.getOrNull(index)?.takeIf { it >= 0 } ?: "line-$index"
