@@ -30,7 +30,9 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "tw.captions.app"
+        // -PappIdSuffix=.glasses installs a test build next to the signed release instead of over it
+        // (a debug build cannot replace a release-signed app; ADR-050, Rokid Glasses without adb).
+        applicationId = "tw.captions.app" + ((findProperty("appIdSuffix") as String?) ?: "")
         minSdk = 26
         targetSdk = 35
         versionCode = appVersionCode
