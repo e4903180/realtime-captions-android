@@ -765,8 +765,8 @@ class CaptionViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * 眼鏡模式 (ADR-050): keys sent over Wi-Fi by [GlassesKeyReceiver], stored like the settings
-     * page does. An Azure key switches to Azure and starts listening; an Anthropic key turns on
-     * AI proof-reading (the glasses have no settings page to do that).
+     * page does. An Azure key switches to Azure (the activity then starts listening, after checking
+     * the microphone permission); an Anthropic key turns on AI proof-reading.
      */
     fun receiveGlassesKeys(keys: GlassesKeyReceiver.Keys) {
         viewModelScope.launch(Dispatchers.Main) {
@@ -777,7 +777,6 @@ class CaptionViewModel(app: Application) : AndroidViewModel(app) {
             keys.azureKey?.let { key ->
                 saveAzure(key, keys.azureRegion ?: vault.getPlain(KeyVault.AZURE_REGION) ?: "eastasia")
                 selectEngine(AzureSpeechEngine.ID)
-                start()
             }
         }
     }

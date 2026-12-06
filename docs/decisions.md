@@ -510,6 +510,7 @@
     `curl -X POST "http://<位址>:8765/key?code=<代碼>" --data-binary @azure.env`
     （azure.env 內含 `AZURE_SPEECH_KEY=`、`AZURE_SPEECH_REGION=`），眼鏡用和設定頁相同的 `KeyVault` 加密儲存，改用 Azure 並開始聽，收到後立刻關閉接收。代碼不對就拒絕；只收 POST /key、最多 4 KB。
   - **Claude 校稿金鑰（2026-12-06 加）：** 同一個請求也可以帶 `ANTHROPIC_API_KEY=`，眼鏡收到後存進 `KeyVault` 並自動打開 AI 校稿（ADR-026，眼鏡上沒有設定頁）。兩把金鑰都存好之前接收會一直開著，畫面最上面小字顯示位址和代碼。`tools/glasses/send-key.sh` 依序詢問位址、代碼、區域和兩把金鑰（輸入不顯示），從標準輸入送出，不寫檔。
+  - **固定偵錯簽章（2026-12-06 加）：** CI 的偵錯版改用 repo 內的 `app/debug.keystore`（Android 預設偵錯金鑰的密碼與別名），每次建置簽章相同，眼鏡上可直接覆蓋更新，不會刪掉已存的金鑰與模型。偵錯金鑰不是秘密；正式版金鑰仍只在 Windows（ADR-037）。
   - **金鑰永遠不放進 APK 或 repo**（repo 是公開的）。不想用雲端時，在金鑰畫面點一下就改用離線引擎（第一次下載約 160 MB）。
 - **其他選項：**
   - 把金鑰編進 APK（公開 repo、公開 APK，等於公開金鑰，不採用）。

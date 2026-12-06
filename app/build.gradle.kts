@@ -45,6 +45,15 @@ android {
     }
 
     signingConfigs {
+        // One fixed debug key in the repo (debug keys are not secret): every CI build is signed the
+        // same way, so a newer test build installs over an older one on Rokid Glasses without
+        // uninstalling (which would also delete the stored keys and models). ADR-050.
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         keystoreProperties?.let { k ->
             create("release") {
                 storeFile = file(k.getProperty("storeFile"))
