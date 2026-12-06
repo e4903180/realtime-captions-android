@@ -68,6 +68,10 @@ fun GlassesScreen(
     ) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
             Text(status(ui, scrollBack), color = dim, fontSize = 16.sp, lineHeight = 20.sp)
+            // Without a cloud key, the address and code stay visible (small) while offline captions run.
+            if (keySetup?.address != null && (ui.running || ui.modelDownload != null)) {
+                Text("雲端金鑰：${keySetup.address}:${keySetup.port} 代碼 ${keySetup.code}", color = dim, fontSize = 14.sp, lineHeight = 18.sp)
+            }
             Spacer(Modifier.height(8.dp))
             if (keySetup != null && !ui.running && ui.modelDownload == null) {
                 KeySetup(keySetup, bright, dim)
@@ -129,6 +133,7 @@ private fun status(ui: UiState, scrollBack: Int): String {
     val engine = if (ui.engineId == AzureSpeechEngine.ID) "雲端" else "離線"
     val c = ui.captions
     return when {
+        ui.modelDownload != null && ui.modelUnpacking -> "解壓縮離線模型中，約需幾分鐘"
         ui.modelDownload != null -> "下載離線模型 ${((ui.modelDownload ?: 0f) * 100).toInt()}%（要連 Wi-Fi）"
         c.error != null -> c.error.orEmpty()
         ui.cloudNotice != null -> ui.cloudNotice.orEmpty()
