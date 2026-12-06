@@ -129,9 +129,9 @@ private fun status(ui: UiState, scrollBack: Int): String {
     val engine = if (ui.engineId == AzureSpeechEngine.ID) "雲端" else "離線"
     val c = ui.captions
     return when {
-        ui.modelDownload != null -> "下載離線模型 ${(ui.modelDownload * 100).toInt()}%（要連 Wi-Fi）"
-        c.error != null -> c.error
-        ui.cloudNotice != null -> ui.cloudNotice
+        ui.modelDownload != null -> "下載離線模型 ${((ui.modelDownload ?: 0f) * 100).toInt()}%（要連 Wi-Fi）"
+        c.error != null -> c.error.orEmpty()
+        ui.cloudNotice != null -> ui.cloudNotice.orEmpty()
         ui.idlePaused -> "太久沒聲音，已暫停。點一下繼續"
         scrollBack > 0 -> "往回看 $scrollBack 行。往前滑回到最新"
         ui.micSilenced -> "麥克風被其他 App 占用"
