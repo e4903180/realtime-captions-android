@@ -8,6 +8,7 @@ local.properties
 captures/
 *.apk
 *.keystore
+!app/debug.keystore
 service-account*.json
 
 # Generated test audio (regenerate with testdata/generate.ps1)
