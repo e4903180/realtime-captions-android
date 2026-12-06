@@ -761,6 +761,21 @@ class CaptionViewModel(app: Application) : AndroidViewModel(app) {
         testAzure()
     }
 
+    /**
+     * 眼鏡模式 (ADR-050): a key sent over Wi-Fi by [GlassesKeyReceiver]. Stores it like the
+     * settings page does, switches to Azure and starts listening.
+     */
+    fun receiveGlassesKey(key: String, region: String?) {
+        viewModelScope.launch(Dispatchers.Main) {
+            saveAzure(key, region ?: vault.getPlain(KeyVault.AZURE_REGION) ?: "eastasia")
+            selectEngine(AzureSpeechEngine.ID)
+            start()
+        }
+    }
+
+    /** True when an Azure key is stored on this device. */
+    val hasAzureKey: Boolean get() = vault.get(KeyVault.AZURE_KEY) != null
+
     fun removeAzure() {
         if (_ui.value.engineId == AzureSpeechEngine.ID || isDual) stop()
         vault.remove(KeyVault.AZURE_KEY)
