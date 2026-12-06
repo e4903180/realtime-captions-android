@@ -11,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.lifecycle.lifecycleScope
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
@@ -29,6 +30,11 @@ class MainActivity : ComponentActivity() {
 
     /** The microphone permission was refused for good ("don't ask again"): only the system settings can turn it on. */
     private var micBlocked by mutableStateOf(false)
+
+    /** 眼鏡模式 (ADR-050): how many finished lines back the glasses view is scrolled (0 = newest). */
+    private var glassesScrollBack by mutableStateOf(0)
+    private var glassesKeySetup by mutableStateOf<tw.captions.app.ui.GlassesKeySetup?>(null)
+    private var keyReceiver: GlassesKeyReceiver? = null
 
     private val permissions =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -51,6 +57,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) handleDebugIntent(intent)
+        if (Glasses.isGlasses) {
+            setupGlasses(firstLaunch = savedInstanceState == null)
+            return
+        }
         setContent {
             val ui by viewModel.ui.collectAsStateWithLifecycle()
 
@@ -213,6 +223,115 @@ class MainActivity : ComponentActivity() {
             }
             }
         }
+    }
+
+    /**
+     * 眼鏡模式 (ADR-050): no buttons. Captions start by themselves; the temple touchpad taps to
+     * pause/resume and swipes to look back. Without a cloud key the glasses offer to receive one
+     * over Wi-Fi (or a tap uses the offline engine).
+     */
+    private fun setupGlasses(firstLaunch: Boolean) {
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (viewModel.hasAzureKey) {
+            if (viewModel.ui.value.engineId != tw.captions.app.engine.AzureSpeechEngine.ID) {
+                viewModel.selectEngine(tw.captions.app.engine.AzureSpeechEngine.ID)
+            }
+            if (firstLaunch) startWithPermission()
+        } else {
+            startKeyReceiver()
+        }
+        setContent {
+            val ui by viewModel.ui.collectAsStateWithLifecycle()
+            LaunchedEffect(ui.running) {
+                if (ui.running) ListeningService.start(this@MainActivity) else ListeningService.stop(this@MainActivity)
+            }
+            // The Wi-Fi address can appear (or change) after launch.
+            LaunchedEffect(glassesKeySetup?.code) {
+                while (glassesKeySetup != null) {
+                    val address = GlassesKeyReceiver.address()
+                    glassesKeySetup?.let { if (it.address != address) glassesKeySetup = it.copy(address = address) }
+                    kotlinx.coroutines.delay(3000)
+                }
+            }
+            LaunchedEffect(ui.captions.lines.size) {
+                // Keep the same lines in view while scrolled back and new lines arrive.
+                if (glassesScrollBack > 0) glassesScrollBack = (glassesScrollBack + 1).coerceAtMost(ui.captions.lines.size - 1)
+            }
+            tw.captions.app.ui.AppTheme(tw.captions.app.ui.Appearance.DARK) {
+                tw.captions.app.ui.GlassesScreen(
+                    ui = ui,
+                    scrollBack = glassesScrollBack,
+                    keySetup = glassesKeySetup,
+                    onTap = { glassesAction(Glasses.Action.TOGGLE) },
+                    onScroll = { older -> glassesAction(if (older) Glasses.Action.OLDER else Glasses.Action.NEWER) },
+                )
+            }
+        }
+    }
+
+    private fun startKeyReceiver() {
+        if (keyReceiver != null) return
+        val receiver = GlassesKeyReceiver { key, region ->
+            runOnUiThread {
+                stopKeyReceiver()
+                viewModel.receiveGlassesKey(key, region)
+            }
+        }
+        keyReceiver = receiver
+        glassesKeySetup = tw.captions.app.ui.GlassesKeySetup(GlassesKeyReceiver.address(), GlassesKeyReceiver.PORT, receiver.code)
+        receiver.start(lifecycleScope)
+    }
+
+    private fun stopKeyReceiver() {
+        keyReceiver?.stop()
+        keyReceiver = null
+        glassesKeySetup = null
+    }
+
+    private fun glassesAction(action: Glasses.Action) {
+        val ui = viewModel.ui.value
+        when (action) {
+            Glasses.Action.TOGGLE -> {
+                glassesScrollBack = 0
+                when {
+                    ui.idlePaused -> viewModel.resumeAfterIdle()
+                    ui.running || ui.modelDownload != null -> viewModel.stopByUser()
+                    else -> {
+                        // Tapping on the key screen means "use offline instead"; the receiver keeps listening.
+                        startWithPermission()
+                    }
+                }
+            }
+            Glasses.Action.OLDER -> glassesScrollBack = (glassesScrollBack + 1).coerceAtMost((ui.captions.lines.size - 1).coerceAtLeast(0))
+            Glasses.Action.NEWER -> glassesScrollBack = (glassesScrollBack - 1).coerceAtLeast(0)
+        }
+    }
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (Glasses.isGlasses) {
+            val action = Glasses.actionFor(event.keyCode)
+            if (action != null) {
+                if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) glassesAction(action)
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean {
+        if (Glasses.isGlasses && event.action == android.view.MotionEvent.ACTION_SCROLL) {
+            val v = event.getAxisValue(android.view.MotionEvent.AXIS_VSCROLL) + event.getAxisValue(android.view.MotionEvent.AXIS_HSCROLL)
+            if (v != 0f) {
+                glassesAction(if (v > 0) Glasses.Action.OLDER else Glasses.Action.NEWER)
+                return true
+            }
+        }
+        return super.dispatchGenericMotionEvent(event)
+    }
+
+    override fun onDestroy() {
+        keyReceiver?.stop()
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
