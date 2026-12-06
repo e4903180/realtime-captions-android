@@ -38,6 +38,17 @@ jobs:
         with:
           name: captions-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+      # 眼鏡測試版 (ADR-050): another app id, so it installs next to the release-signed app on Rokid Glasses.
+      - name: Build glasses test APK
+        timeout-minutes: 15
+        run: |
+          mkdir -p glasses-apk
+          ./gradlew :app:assembleDebug -PappIdSuffix=.glasses
+          cp app/build/outputs/apk/debug/*.apk glasses-apk/realtime-captions-glasses-test.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: captions-glasses-test-apk
+          path: glasses-apk/*.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with:
