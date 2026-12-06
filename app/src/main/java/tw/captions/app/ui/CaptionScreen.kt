@@ -100,7 +100,7 @@ fun CaptionScreen(
             if (ui.running) LevelMeter(audioLevel)
             ui.modelDownload?.let { p ->
                 Text(
-                    if (ui.modelUnpacking) "正在解壓縮離線模型…（約需幾分鐘）" else "正在下載離線模型… ${(p * 100).toInt()}%",
+                    if (ui.modelUnpacking != null) "正在解壓縮離線模型… ${((ui.modelUnpacking ?: 0f) * 100).toInt()}%" else "正在下載離線模型… ${(p * 100).toInt()}%",
                     color = StableText,
                     fontSize = 18.sp,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),

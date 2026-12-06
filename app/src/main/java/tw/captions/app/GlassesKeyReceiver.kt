@@ -21,10 +21,16 @@ import kotlinx.coroutines.launch
  *
  *     curl -X POST "http://<address>:8765/key?code=1234" --data-binary @azure.env
  *
- * where azure.env holds `AZURE_SPEECH_KEY=…` and `AZURE_SPEECH_REGION=…` lines. A wrong code is
- * refused, and the listener stops as soon as a key is saved.
+ * where the file holds `AZURE_SPEECH_KEY=…` and `AZURE_SPEECH_REGION=…` lines and/or an
+ * `ANTHROPIC_API_KEY=…` line (AI proof-reading, ADR-026; switched on when it arrives). A wrong
+ * code is refused; the listener stops once both keys are stored. tools/glasses/send-key.sh asks
+ * for the values and sends them without writing a file.
  */
-class GlassesKeyReceiver(private val onKey: (key: String, region: String?) -> Unit) {
+class GlassesKeyReceiver(private val onKeys: (Keys) -> Unit) {
+
+    /** What a request carried; blank values are left out. */
+    data class Keys(val azureKey: String?, val azureRegion: String?, val anthropicKey: String?)
+
 
     val code: String = (1000..9999).random().toString()
     private var server: ServerSocket? = null
@@ -72,9 +78,8 @@ class GlassesKeyReceiver(private val onKey: (key: String, region: String?) -> Un
         }
         val parsed = parse(requestLine, length.coerceAtMost(MAX_BODY), reader) ?: return 400 to "expected POST /key?code=NNNN"
         if (parsed.code != code) return 403 to "wrong code"
-        val env = parseEnv(parsed.body)
-        val key = env["AZURE_SPEECH_KEY"]?.takeIf { it.isNotBlank() } ?: return 400 to "no AZURE_SPEECH_KEY"
-        onKey(key, env["AZURE_SPEECH_REGION"]?.takeIf { it.isNotBlank() })
+        val keys = keysFrom(parseEnv(parsed.body)) ?: return 400 to "no AZURE_SPEECH_KEY or ANTHROPIC_API_KEY"
+        onKeys(keys)
         return 200 to "saved"
     }
 
@@ -97,6 +102,14 @@ class GlassesKeyReceiver(private val onKey: (key: String, region: String?) -> Un
     companion object {
         const val PORT = 8765
         private const val MAX_BODY = 4096
+
+        /** The keys in an env file, or null when it has neither. */
+        fun keysFrom(env: Map<String, String>): Keys? {
+            val azure = env["AZURE_SPEECH_KEY"]?.takeIf { it.isNotBlank() }
+            val anthropic = env["ANTHROPIC_API_KEY"]?.takeIf { it.isNotBlank() }
+            if (azure == null && anthropic == null) return null
+            return Keys(azure, env["AZURE_SPEECH_REGION"]?.takeIf { it.isNotBlank() }, anthropic)
+        }
 
         /** `NAME=value` lines; blank lines, comments and quotes are ignored. */
         fun parseEnv(text: String): Map<String, String> = text.lines().mapNotNull { l ->

@@ -145,10 +145,10 @@ class ModelStore(
 
     /**
      * Downloads whatever is missing from [packs]. [onProgress] gets 0..1 over the missing files;
-     * [onUnpacking] is true while a downloaded file is checked and unpacked (the progress does not
-     * move then, which takes minutes on slow devices such as Rokid Glasses).
+     * [onUnpacking] gets 0..1 while a downloaded file is checked and unpacked (minutes on slow
+     * devices such as Rokid Glasses), and null when that is over.
      */
-    suspend fun ensure(packs: List<Pack>, onUnpacking: (Boolean) -> Unit = {}, onProgress: (Float) -> Unit) = withContext(Dispatchers.IO) {
+    suspend fun ensure(packs: List<Pack>, onUnpacking: (Float?) -> Unit = {}, onProgress: (Float) -> Unit) = withContext(Dispatchers.IO) {
         dir.mkdirs()
         val missing = packs.flatMap { it.files }.distinct().filter { !done(it).exists() }
         // Room for the download and for unpacking it; what an earlier try already fetched counts.
@@ -168,7 +168,7 @@ class ModelStore(
         }
     }
 
-    private suspend fun fetch(r: Remote, onUnpacking: (Boolean) -> Unit, onBytes: (Long) -> Unit) {
+    private suspend fun fetch(r: Remote, onUnpacking: (Float?) -> Unit, onBytes: (Long) -> Unit) {
         val tmp = File(dir, r.localName + ".part")
         var lastError: Exception? = null
         for (attempt in 1..3) {
@@ -197,9 +197,13 @@ class ModelStore(
             throw it
         }
         val digest = MessageDigest.getInstance("SHA-256")
-        onUnpacking(true)
+        onUnpacking(0f)
+        val size = tmp.length().coerceAtLeast(1).toFloat()
         val sha = try {
-            DigestInputStream(tmp.inputStream().buffered(), digest).use { s ->
+            // Large reads all the way down: BZip2CompressorInputStream reads one byte at a time, and
+            // a byte-at-a-time DigestInputStream made unpacking on Rokid Glasses take many minutes.
+            val counted = Counting(tmp.inputStream()) { n -> onUnpacking(n / size) }
+            DigestInputStream(counted.buffered(1 shl 16), digest).buffered(1 shl 16).use { s ->
                 if (r.extract.isEmpty()) {
                     s.copyTo(OutputSink)
                 } else {
@@ -209,13 +213,13 @@ class ModelStore(
                 digest.digest().joinToString("") { "%02x".format(it) }
             }
         } catch (e: IOException) {
-            onUnpacking(false)
+            onUnpacking(null)
             r.extract.values.forEach { File(dir, it).delete() }
             tmp.delete()
             if (isNoSpace(e)) throw NotEnoughSpace(r.bytes * 2)
             throw e
         }
-        onUnpacking(false)
+        onUnpacking(null)
         if (sha != r.sha256) {
             tmp.delete()
             r.extract.values.forEach { File(dir, it).delete() }
@@ -310,6 +314,18 @@ class ModelStore(
             found++
         }
         check(found == extract.size) { "archive is missing files: found $found of ${extract.size}" }
+    }
+
+    /** Reports how many bytes were read, at most every 1 MB. */
+    private class Counting(s: InputStream, private val report: (Long) -> Unit) : FilterInputStream(s) {
+        private var n = 0L
+        private var last = 0L
+        override fun read(): Int = super.read().also { if (it >= 0) add(1) }
+        override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, len).also { if (it > 0) add(it.toLong()) }
+        private fun add(k: Long) {
+            n += k
+            if (n - last >= 1 shl 20) { last = n; report(n) }
+        }
     }
 
     private class NonClosing(s: InputStream) : FilterInputStream(s) {

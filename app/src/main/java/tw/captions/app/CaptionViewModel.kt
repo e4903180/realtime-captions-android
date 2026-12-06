@@ -71,7 +71,7 @@ data class UiState(
     /** 0..1 while the offline models are downloading, otherwise null. */
     val modelDownload: Float? = null,
     /** The downloaded model is being checked and unpacked; the percentage does not move meanwhile. */
-    val modelUnpacking: Boolean = false,
+    val modelUnpacking: Float? = null,
     /** Which engine the running download is for. */
     val downloadingEngine: String? = null,
     /** Offline engines whose models are all on the phone. */
@@ -764,18 +764,27 @@ class CaptionViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * 眼鏡模式 (ADR-050): a key sent over Wi-Fi by [GlassesKeyReceiver]. Stores it like the
-     * settings page does, switches to Azure and starts listening.
+     * 眼鏡模式 (ADR-050): keys sent over Wi-Fi by [GlassesKeyReceiver], stored like the settings
+     * page does. An Azure key switches to Azure and starts listening; an Anthropic key turns on
+     * AI proof-reading (the glasses have no settings page to do that).
      */
-    fun receiveGlassesKey(key: String, region: String?) {
+    fun receiveGlassesKeys(keys: GlassesKeyReceiver.Keys) {
         viewModelScope.launch(Dispatchers.Main) {
-            saveAzure(key, region ?: vault.getPlain(KeyVault.AZURE_REGION) ?: "eastasia")
-            selectEngine(AzureSpeechEngine.ID)
-            start()
+            keys.anthropicKey?.let {
+                saveAnthropicKey(it)
+                setProofreadEnabled(true)
+            }
+            keys.azureKey?.let { key ->
+                saveAzure(key, keys.azureRegion ?: vault.getPlain(KeyVault.AZURE_REGION) ?: "eastasia")
+                selectEngine(AzureSpeechEngine.ID)
+                start()
+            }
         }
     }
 
-    /** True when an Azure key is stored on this device. */
+    /** True when an Anthropic key (AI proof-reading) is stored on this device. */
+    val hasAnthropicKey: Boolean get() = vault.get(KeyVault.ANTHROPIC_KEY) != null
+
     val hasAzureKey: Boolean get() = vault.get(KeyVault.AZURE_KEY) != null
 
     fun removeAzure() {
@@ -999,11 +1008,11 @@ class CaptionViewModel(app: Application) : AndroidViewModel(app) {
         download = viewModelScope.launch {
             try {
                 models.ensure(engine.packs, onUnpacking = { u -> _ui.update { it.copy(modelUnpacking = u) } }) { p -> _ui.update { it.copy(modelDownload = p) } }
-                _ui.update { it.copy(modelDownload = null, downloadingEngine = null, modelUnpacking = false) }
+                _ui.update { it.copy(modelDownload = null, downloadingEngine = null, modelUnpacking = null) }
                 refreshInstalled()
                 if (startAfter && (_ui.value.engineId == engineId || (isDual && engineId == EngineCatalog.DEFAULT_ID))) start()
             } catch (e: kotlinx.coroutines.CancellationException) {
-                _ui.update { it.copy(modelDownload = null, downloadingEngine = null, modelUnpacking = false) }
+                _ui.update { it.copy(modelDownload = null, downloadingEngine = null, modelUnpacking = null) }
                 throw e
             } catch (e: Exception) {
                 Log.e("CaptionsModels", "download failed", e)
@@ -1012,7 +1021,7 @@ class CaptionViewModel(app: Application) : AndroidViewModel(app) {
                     "手機空間不足：下載離線模型需要約 $mb MB，請先清出空間再試一次"
                 } else "模型下載失敗，請確認網路後再試一次"
                 _ui.update {
-                    it.copy(modelDownload = null, downloadingEngine = null, modelUnpacking = false, captions = it.captions.copy(error = message))
+                    it.copy(modelDownload = null, downloadingEngine = null, modelUnpacking = null, captions = it.captions.copy(error = message))
                 }
             }
         }
