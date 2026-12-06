@@ -237,9 +237,9 @@ class MainActivity : ComponentActivity() {
                 viewModel.selectEngine(tw.captions.app.engine.AzureSpeechEngine.ID)
             }
             if (firstLaunch) startWithPermission()
-        } else {
-            startKeyReceiver()
         }
+        // Listens until both the Azure key and the Anthropic key (AI proof-reading) are stored.
+        if (!viewModel.hasAzureKey || !viewModel.hasAnthropicKey) startKeyReceiver()
         setContent {
             val ui by viewModel.ui.collectAsStateWithLifecycle()
             LaunchedEffect(ui.running) {
@@ -271,10 +271,12 @@ class MainActivity : ComponentActivity() {
 
     private fun startKeyReceiver() {
         if (keyReceiver != null) return
-        val receiver = GlassesKeyReceiver { key, region ->
+        val receiver = GlassesKeyReceiver { keys ->
             runOnUiThread {
-                stopKeyReceiver()
-                viewModel.receiveGlassesKey(key, region)
+                viewModel.receiveGlassesKeys(keys)
+                val azure = keys.azureKey != null || viewModel.hasAzureKey
+                val anthropic = keys.anthropicKey != null || viewModel.hasAnthropicKey
+                if (azure && anthropic) stopKeyReceiver()
             }
         }
         keyReceiver = receiver

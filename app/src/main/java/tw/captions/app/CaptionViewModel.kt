@@ -764,18 +764,27 @@ class CaptionViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * 眼鏡模式 (ADR-050): a key sent over Wi-Fi by [GlassesKeyReceiver]. Stores it like the
-     * settings page does, switches to Azure and starts listening.
+     * 眼鏡模式 (ADR-050): keys sent over Wi-Fi by [GlassesKeyReceiver], stored like the settings
+     * page does. An Azure key switches to Azure and starts listening; an Anthropic key turns on
+     * AI proof-reading (the glasses have no settings page to do that).
      */
-    fun receiveGlassesKey(key: String, region: String?) {
+    fun receiveGlassesKeys(keys: GlassesKeyReceiver.Keys) {
         viewModelScope.launch(Dispatchers.Main) {
-            saveAzure(key, region ?: vault.getPlain(KeyVault.AZURE_REGION) ?: "eastasia")
-            selectEngine(AzureSpeechEngine.ID)
-            start()
+            keys.anthropicKey?.let {
+                saveAnthropicKey(it)
+                setProofreadEnabled(true)
+            }
+            keys.azureKey?.let { key ->
+                saveAzure(key, keys.azureRegion ?: vault.getPlain(KeyVault.AZURE_REGION) ?: "eastasia")
+                selectEngine(AzureSpeechEngine.ID)
+                start()
+            }
         }
     }
 
-    /** True when an Azure key is stored on this device. */
+    /** True when an Anthropic key (AI proof-reading) is stored on this device. */
+    val hasAnthropicKey: Boolean get() = vault.get(KeyVault.ANTHROPIC_KEY) != null
+
     val hasAzureKey: Boolean get() = vault.get(KeyVault.AZURE_KEY) != null
 
     fun removeAzure() {

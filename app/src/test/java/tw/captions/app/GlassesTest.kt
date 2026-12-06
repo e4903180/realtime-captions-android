@@ -46,3 +46,22 @@ class GlassesKeyReceiverTest {
         assertEquals(2, env.size)
     }
 }
+
+class GlassesKeysTest {
+    @Test fun azureAndAnthropicKeys() {
+        val k = GlassesKeyReceiver.keysFrom(GlassesKeyReceiver.parseEnv("AZURE_SPEECH_KEY=a\nAZURE_SPEECH_REGION=eastasia\nANTHROPIC_API_KEY=sk-x\n"))!!
+        assertEquals("a", k.azureKey)
+        assertEquals("eastasia", k.azureRegion)
+        assertEquals("sk-x", k.anthropicKey)
+    }
+
+    @Test fun anthropicOnly() {
+        val k = GlassesKeyReceiver.keysFrom(mapOf("ANTHROPIC_API_KEY" to "sk-x", "AZURE_SPEECH_KEY" to ""))!!
+        assertEquals(null, k.azureKey)
+        assertEquals("sk-x", k.anthropicKey)
+    }
+
+    @Test fun neither() {
+        assertEquals(null, GlassesKeyReceiver.keysFrom(mapOf("OTHER" to "1")))
+    }
+}

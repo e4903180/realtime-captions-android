@@ -68,12 +68,12 @@ fun GlassesScreen(
     ) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
             Text(status(ui, scrollBack), color = dim, fontSize = 16.sp, lineHeight = 20.sp)
-            // Without a cloud key, the address and code stay visible (small) while offline captions run.
+            // While a key is still missing, the address and code stay visible (small) during captions.
             if (keySetup?.address != null && (ui.running || ui.modelDownload != null)) {
-                Text("雲端金鑰：${keySetup.address}:${keySetup.port} 代碼 ${keySetup.code}", color = dim, fontSize = 14.sp, lineHeight = 18.sp)
+                Text("傳金鑰：${keySetup.address}:${keySetup.port} 代碼 ${keySetup.code}", color = dim, fontSize = 14.sp, lineHeight = 18.sp)
             }
             Spacer(Modifier.height(8.dp))
-            if (keySetup != null && !ui.running && ui.modelDownload == null) {
+            if (keySetup != null && ui.azureKeyHint == null && !ui.running && ui.modelDownload == null) {
                 KeySetup(keySetup, bright, dim)
                 Spacer(Modifier.weight(1f))
                 return@Column
@@ -125,7 +125,7 @@ private fun KeySetup(s: GlassesKeySetup, bright: Color, dim: Color) {
             Text("代碼 ${s.code}", color = bright, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Medium)
         }
         Spacer(Modifier.height(12.dp))
-        Text("或點一下：改用離線辨識（第一次要下載約 160 MB）", color = dim, fontSize = 16.sp, lineHeight = 22.sp)
+        Text("可一起傳 Claude 校稿金鑰。或點一下：改用離線辨識（第一次要下載約 160 MB）", color = dim, fontSize = 16.sp, lineHeight = 22.sp)
     }
 }
 
