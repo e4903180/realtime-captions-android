@@ -133,7 +133,7 @@ private fun status(ui: UiState, scrollBack: Int): String {
     val engine = if (ui.engineId == AzureSpeechEngine.ID) "雲端" else "離線"
     val c = ui.captions
     return when {
-        ui.modelDownload != null && ui.modelUnpacking -> "解壓縮離線模型中，約需幾分鐘"
+        ui.modelDownload != null && ui.modelUnpacking != null -> "解壓縮離線模型 ${((ui.modelUnpacking ?: 0f) * 100).toInt()}%"
         ui.modelDownload != null -> "下載離線模型 ${((ui.modelDownload ?: 0f) * 100).toInt()}%（要連 Wi-Fi）"
         c.error != null -> c.error.orEmpty()
         ui.cloudNotice != null -> ui.cloudNotice.orEmpty()

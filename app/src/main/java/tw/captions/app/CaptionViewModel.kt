@@ -71,7 +71,7 @@ data class UiState(
     /** 0..1 while the offline models are downloading, otherwise null. */
     val modelDownload: Float? = null,
     /** The downloaded model is being checked and unpacked; the percentage does not move meanwhile. */
-    val modelUnpacking: Boolean = false,
+    val modelUnpacking: Float? = null,
     /** Which engine the running download is for. */
     val downloadingEngine: String? = null,
     /** Offline engines whose models are all on the phone. */
@@ -999,11 +999,11 @@ class CaptionViewModel(app: Application) : AndroidViewModel(app) {
         download = viewModelScope.launch {
             try {
                 models.ensure(engine.packs, onUnpacking = { u -> _ui.update { it.copy(modelUnpacking = u) } }) { p -> _ui.update { it.copy(modelDownload = p) } }
-                _ui.update { it.copy(modelDownload = null, downloadingEngine = null, modelUnpacking = false) }
+                _ui.update { it.copy(modelDownload = null, downloadingEngine = null, modelUnpacking = null) }
                 refreshInstalled()
                 if (startAfter && (_ui.value.engineId == engineId || (isDual && engineId == EngineCatalog.DEFAULT_ID))) start()
             } catch (e: kotlinx.coroutines.CancellationException) {
-                _ui.update { it.copy(modelDownload = null, downloadingEngine = null, modelUnpacking = false) }
+                _ui.update { it.copy(modelDownload = null, downloadingEngine = null, modelUnpacking = null) }
                 throw e
             } catch (e: Exception) {
                 Log.e("CaptionsModels", "download failed", e)
@@ -1012,7 +1012,7 @@ class CaptionViewModel(app: Application) : AndroidViewModel(app) {
                     "手機空間不足：下載離線模型需要約 $mb MB，請先清出空間再試一次"
                 } else "模型下載失敗，請確認網路後再試一次"
                 _ui.update {
-                    it.copy(modelDownload = null, downloadingEngine = null, modelUnpacking = false, captions = it.captions.copy(error = message))
+                    it.copy(modelDownload = null, downloadingEngine = null, modelUnpacking = null, captions = it.captions.copy(error = message))
                 }
             }
         }
