@@ -43,16 +43,25 @@ class GlassesKeyReceiver(private val onKeys: (Keys) -> Unit) {
             server = socket
             try {
                 while (isActive) {
-                    val client = try { socket.accept() } catch (_: SocketTimeoutException) { continue }
-                    client.use { c ->
-                        c.soTimeout = 5000
-                        val reply = runCatching { handle(BufferedReader(InputStreamReader(c.getInputStream(), Charsets.UTF_8))) }
-                            .getOrElse { 400 to "bad request" }
-                        val body = reply.second.toByteArray()
-                        c.getOutputStream().write(
-                            ("HTTP/1.1 ${reply.first} ${if (reply.first == 200) "OK" else "Error"}\r\n" +
-                                "Content-Type: text/plain; charset=utf-8\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n").toByteArray() + body,
-                        )
+                    val client = try {
+                        socket.accept()
+                    } catch (_: SocketTimeoutException) {
+                        continue
+                    } catch (_: java.io.IOException) {
+                        break // closed by stop(): an uncaught error here used to crash the app
+                    }
+                    // One bad connection must never take the app down.
+                    runCatching {
+                        client.use { c ->
+                            c.soTimeout = 5000
+                            val reply = runCatching { handle(BufferedReader(InputStreamReader(c.getInputStream(), Charsets.UTF_8))) }
+                                .getOrElse { 400 to "bad request" }
+                            val body = reply.second.toByteArray()
+                            c.getOutputStream().write(
+                                ("HTTP/1.1 ${reply.first} ${if (reply.first == 200) "OK" else "Error"}\r\n" +
+                                    "Content-Type: text/plain; charset=utf-8\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n").toByteArray() + body,
+                            )
+                        }
                     }
                 }
             } finally {
@@ -61,9 +70,9 @@ class GlassesKeyReceiver(private val onKeys: (Keys) -> Unit) {
         }
     }
 
+    /** Stops listening. The socket is closed by the listening coroutine itself (within a second). */
     fun stop() {
         job?.cancel()
-        runCatching { server?.close() }
         job = null
         server = null
     }

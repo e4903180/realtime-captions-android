@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
@@ -274,6 +275,8 @@ class MainActivity : ComponentActivity() {
         val receiver = GlassesKeyReceiver { keys ->
             runOnUiThread {
                 viewModel.receiveGlassesKeys(keys)
+                // Through the permission check: starting the microphone without it crashed the app.
+                if (keys.azureKey != null) lifecycleScope.launch { kotlinx.coroutines.delay(300); startWithPermission() }
                 val azure = keys.azureKey != null || viewModel.hasAzureKey
                 val anthropic = keys.anthropicKey != null || viewModel.hasAnthropicKey
                 if (azure && anthropic) stopKeyReceiver()
