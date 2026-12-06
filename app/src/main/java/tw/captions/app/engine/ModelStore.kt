@@ -143,8 +143,12 @@ class ModelStore(
         Log.i(TAG, "deleted ${pack.id}")
     }
 
-    /** Downloads whatever is missing from [packs]. [onProgress] gets 0..1 over the missing files. */
-    suspend fun ensure(packs: List<Pack>, onProgress: (Float) -> Unit) = withContext(Dispatchers.IO) {
+    /**
+     * Downloads whatever is missing from [packs]. [onProgress] gets 0..1 over the missing files;
+     * [onUnpacking] is true while a downloaded file is checked and unpacked (the progress does not
+     * move then, which takes minutes on slow devices such as Rokid Glasses).
+     */
+    suspend fun ensure(packs: List<Pack>, onUnpacking: (Boolean) -> Unit = {}, onProgress: (Float) -> Unit) = withContext(Dispatchers.IO) {
         dir.mkdirs()
         val missing = packs.flatMap { it.files }.distinct().filter { !done(it).exists() }
         // Room for the download and for unpacking it; what an earlier try already fetched counts.
@@ -156,7 +160,7 @@ class ModelStore(
         for (r in missing) {
             if (!done(r).exists()) {
                 Log.i(TAG, "downloading ${r.url}")
-                fetch(r) { bytes -> onProgress((finished + bytes) / total) }
+                fetch(r, onUnpacking) { bytes -> onProgress((finished + bytes) / total) }
                 done(r).writeText(r.url)
             }
             finished += r.bytes
@@ -164,7 +168,7 @@ class ModelStore(
         }
     }
 
-    private suspend fun fetch(r: Remote, onBytes: (Long) -> Unit) {
+    private suspend fun fetch(r: Remote, onUnpacking: (Boolean) -> Unit, onBytes: (Long) -> Unit) {
         val tmp = File(dir, r.localName + ".part")
         var lastError: Exception? = null
         for (attempt in 1..3) {
@@ -193,6 +197,7 @@ class ModelStore(
             throw it
         }
         val digest = MessageDigest.getInstance("SHA-256")
+        onUnpacking(true)
         val sha = try {
             DigestInputStream(tmp.inputStream().buffered(), digest).use { s ->
                 if (r.extract.isEmpty()) {
@@ -204,11 +209,13 @@ class ModelStore(
                 digest.digest().joinToString("") { "%02x".format(it) }
             }
         } catch (e: IOException) {
+            onUnpacking(false)
             r.extract.values.forEach { File(dir, it).delete() }
             tmp.delete()
             if (isNoSpace(e)) throw NotEnoughSpace(r.bytes * 2)
             throw e
         }
+        onUnpacking(false)
         if (sha != r.sha256) {
             tmp.delete()
             r.extract.values.forEach { File(dir, it).delete() }
